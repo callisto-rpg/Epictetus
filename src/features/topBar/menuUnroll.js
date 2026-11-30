@@ -21,8 +21,9 @@ const ROLL_THIN = 8;
 const ROLL_FADE = 0.15;
 
 /**
- * Opens a panel menu rolled up and unrolls it downwards as a gesture pulls:
- * the menu is clipped below a moving edge that carries a paper roll.
+ * Opens a panel menu rolled up and unrolls it downwards as a gesture pulls,
+ * or rolls an open menu up: the menu is clipped below a moving edge that
+ * carries a paper roll.
  *
  * The menu opens without the shell's own animation; the clip and the roll go
  * away once the menu is fully unrolled, or when it closes.
@@ -56,7 +57,26 @@ export class MenuUnroll {
         if (menu.isOpen) return false;
         menu.open(BoxPointer.PopupAnimation.NONE);
         if (!menu.isOpen) return false;
+        this.#start(0);
+        return true;
+    }
+
+    /**
+     * Take hold of the open menu, fully unrolled, to roll it up.
+     *
+     * @returns {boolean} whether the menu is open
+     */
+    hold() {
+        if (!this.#menu.isOpen || this.#active) return false;
+        this.#start(1);
+        return true;
+    }
+
+    /** @param {number} progress */
+    #start(progress) {
+        const menu = this.#menu;
         this.#active = true;
+        this.#progress = progress;
 
         this.#roll = new St.Bin({
             style_class: 'popup-menu-content epictetus-menu-roll',
@@ -79,7 +99,6 @@ export class MenuUnroll {
             this.destroy();
         });
         this.#update();
-        return true;
     }
 
     /** Whether the menu is open and still being unrolled. */

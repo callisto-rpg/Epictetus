@@ -94,7 +94,12 @@ export default class DockFeature extends Feature {
             () => this._sync(),
         );
         this.onSettingsChanged(
-            ['dock-new-workspace-buttons', 'dock-tooltips', 'dock-workspace-names'],
+            [
+                'dock-new-workspace-buttons',
+                'dock-app-grid-button',
+                'dock-tooltips',
+                'dock-workspace-names',
+            ],
             () => this._syncOptions(),
         );
         this._syncOptions();
@@ -155,6 +160,7 @@ export default class DockFeature extends Feature {
     _options() {
         return {
             newWorkspaceButtons: this.settings.get_boolean('dock-new-workspace-buttons'),
+            appGridButton: this.settings.get_boolean('dock-app-grid-button'),
             tooltips: this.settings.get_boolean('dock-tooltips'),
             names: this._names,
         };

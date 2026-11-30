@@ -112,7 +112,7 @@ function swipeEvent(phase, dy) {
 }
 
 /**
- * @param {object} gesture - the feature's SwipeDownGesture
+ * @param {object} gesture - the feature's VerticalSwipeGesture
  * @param {number[]} moves - dy per update (natural scrolling: positive is down)
  * @param {boolean} [release]
  */
@@ -301,8 +301,30 @@ export async function run() {
     );
     assert(rolls().length === 0, 'roll removed once unrolled');
     assert(shown(), 'bar shown under the menu');
-    Main.panel.closeQuickSettings();
-    await waitFor(hidden, 'hidden after Quick Settings closes', 3000);
+
+    // Swiping up rolls the open menu back up (negative dy is up).
+    const rollUp = feature._rollUpGesture;
+    swipe(rollUp, [-10, -60], false);
+    await Scripting.waitLeisure();
+    const held = unrolled();
+    assert(menu.actor.has_clip && held > 0.7 && held < 0.9, `rolling up (${held})`);
+    swipe(rollUp, [], true);
+    await waitFor(
+        () => menu.isOpen && !menu.actor.has_clip,
+        'short swipe up: unrolled again',
+    );
+    swipe(rollUp, [10, 40]);
+    await Scripting.sleep(300);
+    assert(menu.isOpen && rolls().length === 0, 'swipe down ignored by the roll-up');
+    swipe(rollUp, [-10, -300]);
+    await waitFor(() => !menu.isOpen, 'swipe up rolls Quick Settings up and closes it');
+    assert(!menu.actor.has_clip && rolls().length === 0, 'roll-up leaves nothing');
+    await waitFor(hidden, 'hidden after Quick Settings rolls up', 3000);
+
+    Main.panel.toggleQuickSettings();
+    await waitFor(() => menu.isOpen, 'Quick Settings opened directly');
+    swipe(rollUp, [-10, -300]);
+    await waitFor(() => !menu.isOpen, 'swipe up closes a menu opened by hand');
 
     swipe(gesture, [10, 300, 200], false);
     await waitFor(() => menu.isOpen, 'menu unrolling before the feature goes');

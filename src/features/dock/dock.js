@@ -69,6 +69,9 @@ export class Dock {
     #grids = new Map();
     /** @type {GridEntry | null} the left "+" */
     #newFirst = null;
+    /** @type {Dash.ShowAppsIcon | null} shown on an empty workspace */
+    #appGrid = null;
+    #appGridButton = true;
     #menuManager;
     #newWorkspaceButtons = true;
     #tooltips = false;
@@ -188,12 +191,15 @@ export class Dock {
     /**
      * @param {object} options
      * @param {boolean} options.newWorkspaceButtons - a "+" at each end
+     * @param {boolean} options.appGridButton - an app grid button on an
+     *   empty workspace
      * @param {boolean} options.tooltips - labels on hover
      * @param {import('./workspaceNames.js').WorkspaceNames | null} options.names -
      *   workspace names, which can then be edited by a right click
      */
-    setOptions({newWorkspaceButtons, tooltips, names}) {
+    setOptions({newWorkspaceButtons, appGridButton, tooltips, names}) {
         this.#newWorkspaceButtons = newWorkspaceButtons;
+        this.#appGridButton = appGridButton;
         this.#tooltips = tooltips;
         this.#names = names;
         this.#queueUpdate();
@@ -388,6 +394,18 @@ export class Dock {
             return item;
         });
 
+        const appGrid = this.#appGridButton && !apps.length;
+        if (appGrid && !this.#appGrid) {
+            this.#appGrid = this.#createAppGrid();
+            this.actor.add_child(this.#appGrid);
+            this.#appGrid.show(animate);
+        } else if (!appGrid && this.#appGrid) {
+            if (animate) this.#appGrid.animateOutAndDestroy();
+            else this.#appGrid.destroy();
+            this.#appGrid = null;
+        }
+        if (this.#appGrid) items.push(this.#appGrid);
+
         const left = [];
         const right = [];
         const shown = new Set();
@@ -506,6 +524,41 @@ export class Dock {
     }
 
     /**
+     * The shell's own button, showing the app grid like the dash's. The
+     * overview's hidden dash keeps the grid state, so the button mirrors it.
+     *
+     * @returns {Dash.ShowAppsIcon}
+     */
+    #createAppGrid() {
+        const item = new Dash.ShowAppsIcon();
+        item.icon.setIconSize(ICON_SIZE);
+        item.setLabelText(_('Show Apps'));
+        const button = item.toggleButton;
+        button.add_style_class_name('overview-tile');
+        button.toggle_mode = false;
+        Main.overview.dash.showAppsButton.bind_property(
+            'checked',
+            button,
+            'checked',
+            GObject.BindingFlags.SYNC_CREATE,
+        );
+        button.connect('clicked', () => {
+            item.hideLabel();
+            if (Main.overview.visible) {
+                const {showAppsButton} = Main.overview.dash;
+                showAppsButton.checked = !showAppsButton.checked;
+            } else {
+                Main.overview.showApps();
+            }
+        });
+        button.connect('notify::hover', () => {
+            if (button.hover && this.#tooltips) item.showLabel();
+            else item.hideLabel();
+        });
+        return item;
+    }
+
+    /**
      * @param {GridEntry} entry
      * @param {Meta.Workspace} workspace
      * @returns {WorkspaceMenu}
@@ -609,6 +662,7 @@ export class Dock {
         this.#items.clear();
         this.#grids.clear();
         this.#newFirst = null;
+        this.#appGrid = null;
     }
 
     destroy() {

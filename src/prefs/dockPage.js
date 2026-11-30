@@ -58,6 +58,13 @@ export function buildDockPage(settings) {
             _('A “+” at each end of the dock. Only with dynamic workspaces.'),
         ),
     );
+    workspacesGroup.add(
+        switchRow(
+            'dock-app-grid-button',
+            _('Show the app grid button on an empty workspace'),
+            _('In place of the app icons while the workspace has no windows.'),
+        ),
+    );
     page.add(workspacesGroup);
 
     const tooltipsGroup = new Adw.PreferencesGroup({title: _('Tooltips')});

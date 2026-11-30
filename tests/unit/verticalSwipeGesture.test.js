@@ -5,7 +5,7 @@
 
 import Clutter from 'gi://Clutter';
 
-import {SwipeDownGesture} from '../../src/features/topBar/swipeDownGesture.js';
+import {VerticalSwipeGesture} from '../../src/features/topBar/verticalSwipeGesture.js';
 
 const {BEGIN, UPDATE, END} = Clutter.TouchpadGesturePhase;
 let failures = 0;
@@ -40,12 +40,14 @@ function swipe(phase, dx, dy, fingers = 3) {
  * @param {object} [options]
  * @param {boolean} [options.natural]
  * @param {boolean} [options.allowed]
- * @returns {{gesture: SwipeDownGesture, log: string[], distances: number[]}}
+ * @param {boolean} [options.up]
+ * @returns {{gesture: VerticalSwipeGesture, log: string[], distances: number[]}}
  */
-function setup({natural = true, allowed = true} = {}) {
+function setup({natural = true, allowed = true, up = false} = {}) {
     const log = [];
     const distances = [];
-    const gesture = new SwipeDownGesture({
+    const gesture = new VerticalSwipeGesture({
+        up,
         canBegin: () => allowed,
         naturalScroll: () => natural,
         onBegin: () => log.push('begin'),
@@ -58,7 +60,7 @@ function setup({natural = true, allowed = true} = {}) {
 /**
  * Feed a gesture and return what handleEvent() answered for each event.
  *
- * @param {SwipeDownGesture} gesture
+ * @param {VerticalSwipeGesture} gesture
  * @param {Array<[number, number, number]>} events - [phase, dx, dy]
  * @param {number} [fingers]
  * @returns {boolean[]}
@@ -106,6 +108,25 @@ const PROPAGATE = Clutter.EVENT_PROPAGATE;
         'up swipe propagates',
     );
     check(log.length === 0, 'up swipe does not begin');
+}
+
+// An up gesture follows the fingers up and ignores down swipes.
+{
+    const {gesture, log, distances} = setup({up: true});
+    feed(gesture, [
+        [BEGIN, 0, 0],
+        [UPDATE, 0, 20],
+        [END, 0, 0],
+    ]);
+    check(log.length === 0, 'up gesture: down swipe ignored');
+    feed(gesture, [
+        [BEGIN, 0, 0],
+        [UPDATE, 0, -12],
+        [UPDATE, 0, -30],
+        [END, 0, 0],
+    ]);
+    check(log.join() === 'begin,end', `up gesture: up swipe handled, got ${log}`);
+    check(distances.join() === '12,42', `up gesture: distances, got ${distances}`);
 }
 
 // Without natural scrolling the physical directions swap, like the overview's.
@@ -187,4 +208,4 @@ if (failures) {
     printerr(`${failures} check(s) failed`);
     imports.system.exit(1);
 }
-print('swipeDownGesture: all checks passed');
+print('verticalSwipeGesture: all checks passed');

@@ -361,3 +361,24 @@ Design choices:
   default back, Escape or clicking away cancels.
 - The current workspace has no grid, so it can't be renamed from the dock
   until you switch away from it.
+
+## 14. Roll-up swipe and app grid button (v1), 2026-11-30
+
+User requirements: while the system menu (Quick Settings) is open, a
+three-finger swipe up rolls it up, like the unroll from the top bar swipe. On
+a workspace with no windows, the dock shows an app grid button; a switch in
+Dock > Workspaces turns it off (on by default).
+
+Design choices:
+
+- **Roll-up** works on Quick Settings however it was opened (swipe, click,
+  Super+S, corner), under the same `topbar-gesture-enabled` switch. The menu's
+  modal grab sends it the touchpad events, so the gesture listens on the menu
+  actor; the overview tracker is inactive in popup mode. It follows the
+  finger over the unroll's span (390 units) and uses the same halfway rule:
+  released at less than half, the menu rolls up and closes; otherwise it
+  unrolls again.
+- **App grid button** is the shell's own `ShowAppsIcon`, in place of the app
+  icons. The overview's hidden dash still holds the app grid state, so the
+  button mirrors `Main.overview.dash.showAppsButton` and toggles it in the
+  overview; on the desktop it runs `Main.overview.showApps()`.
