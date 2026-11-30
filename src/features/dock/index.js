@@ -23,7 +23,12 @@ import GLib from 'gi://GLib';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
-import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
+import {
+    gettext as _,
+    InjectionManager,
+} from 'resource:///org/gnome/shell/extensions/extension.js';
+import {AppMenu} from 'resource:///org/gnome/shell/ui/appMenu.js';
+import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {Feature} from '../../core/feature.js';
@@ -88,6 +93,7 @@ export default class DockFeature extends Feature {
         });
         this._inOverview = overview.visible;
         this._replaceOverviewDash();
+        this._renameFavoriteItem();
 
         this.onSettingsChanged(
             ['dock-visibility', 'dock-attention-revealed', 'dock-attention-hidden'],
@@ -97,6 +103,7 @@ export default class DockFeature extends Feature {
             [
                 'dock-new-workspace-buttons',
                 'dock-app-grid-button',
+                'dock-click-minimize',
                 'dock-tooltips',
                 'dock-workspace-names',
             ],
@@ -112,6 +119,8 @@ export default class DockFeature extends Feature {
         this._setUnredirect(true);
         this._injections?.clear();
         this._injections = null;
+        // Menus made while enabled get the shell's own label back.
+        AppFavorites.getAppFavorites().emit('changed');
         const {dash} = Main.overview;
         dash.show();
         dash.queue_relayout();
@@ -142,6 +151,27 @@ export default class DockFeature extends Feature {
         dash.queue_relayout();
     }
 
+    /**
+     * App menus (app grid and dock) say "Add to favorites" instead of "Pin to
+     * Dash": the dock replaces the dash.
+     */
+    _renameFavoriteItem() {
+        this._injections.overrideMethod(
+            AppMenu.prototype,
+            '_updateFavoriteItem',
+            original =>
+                /** @this {AppMenu} */
+                function () {
+                    original.call(this);
+                    const item = this._toggleFavoriteItem;
+                    if (item.visible && !this._appFavorites.isFavorite(this._app.id))
+                        item.label.text = _('Add to favorites');
+                },
+        );
+        // Existing menus update on this.
+        AppFavorites.getAppFavorites().emit('changed');
+    }
+
     _syncOptions() {
         const tooltips = this.settings.get_boolean('dock-tooltips');
         // Names show in the tooltips, so naming needs them.
@@ -161,6 +191,7 @@ export default class DockFeature extends Feature {
         return {
             newWorkspaceButtons: this.settings.get_boolean('dock-new-workspace-buttons'),
             appGridButton: this.settings.get_boolean('dock-app-grid-button'),
+            clickMinimize: this.settings.get_boolean('dock-click-minimize'),
             tooltips: this.settings.get_boolean('dock-tooltips'),
             names: this._names,
         };

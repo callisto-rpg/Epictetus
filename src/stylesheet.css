@@ -56,6 +56,15 @@
     background-color: rgba(128, 128, 128, 0.6);
 }
 
+/* More room on the workspace grids' side. */
+#epictetus-dock .epictetus-dock-separator-left {
+    margin-left: 12px;
+}
+
+#epictetus-dock .epictetus-dock-separator-right {
+    margin-right: 12px;
+}
+
 #epictetus-dock .epictetus-dock-workspace {
     margin: 0 3px;
     padding: 5px;

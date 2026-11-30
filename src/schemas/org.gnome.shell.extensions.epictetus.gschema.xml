@@ -395,6 +395,16 @@
       <summary>Show the app grid button on an empty workspace</summary>
       <description>The dock shows a button that opens the app grid while the active workspace has no windows.</description>
     </key>
+    <key name="dock-click-minimize" type="b">
+      <default>false</default>
+      <summary>Minimize the focused app on click</summary>
+      <description>Clicking the icon of the app whose window has focus minimizes that app’s windows on the current workspace.</description>
+    </key>
+    <key name="dock-follow-overview-theme" type="b">
+      <default>false</default>
+      <summary>Follow the overview theme</summary>
+      <description>The dock’s workspace and new workspace buttons, and its hovered app tiles, are glass, like the overview’s glass workspaces. Needs shell styling with shellstyle-glass-workspaces.</description>
+    </key>
     <key name="dock-tooltips" type="b">
       <default>false</default>
       <summary>Show the names of apps and workspaces on hover</summary>

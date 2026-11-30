@@ -6,8 +6,11 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 
+import {AppMenu} from 'resource:///org/gnome/shell/ui/appMenu.js';
+import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import * as Dash from 'resource:///org/gnome/shell/ui/dash.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
@@ -229,6 +232,23 @@ export async function run() {
     pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
     pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
     await waitFor(() => !window.minimized && window.has_focus(), 'window activated');
+
+    step('click to minimize: off by default, then minimizes and restores');
+    assert(!settings.get_boolean('dock-click-minimize'), 'off by default');
+    pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
+    pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
+    await Scripting.sleep(200);
+    assert(!window.minimized && window.has_focus(), 'off: the focused window stays');
+    settings.set_boolean('dock-click-minimize', true);
+    await Scripting.sleep(50);
+    pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
+    pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
+    await waitFor(() => window.minimized, 'on: the focused app is minimized');
+    await waitFor(() => items()[0]?.scale_x === 1, 'item still shown');
+    pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
+    pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
+    await waitFor(() => !window.minimized && window.has_focus(), 'restored by a click');
+    settings.reset('dock-click-minimize');
     pointer.notify_absolute_motion(t(), primary().x + 100, primary().y + 300);
 
     step('overview: dock stays, replaces the hidden overview dash');
@@ -312,6 +332,18 @@ export async function run() {
     await waitFor(() => grids().length === 1, 'one grid (workspace 2)');
     assert(dockOrder().join('') === 'A|G', `order on workspace 1: ${dockOrder()}`);
     assert(!separators()[0].visible && separators()[1].visible, 'right separator only');
+    const [sepLeft, sepRight] = separators().map(s => s.get_theme_node());
+    assert(
+        sepLeft.get_width() === sepRight.get_width() &&
+            sepLeft.get_height() === sepRight.get_height() &&
+            sepLeft.get_background_color().equal(sepRight.get_background_color()),
+        'both separators look the same',
+    );
+    assert(
+        sepLeft.get_margin(St.Side.LEFT) > sepLeft.get_margin(St.Side.RIGHT) &&
+            sepRight.get_margin(St.Side.RIGHT) > sepRight.get_margin(St.Side.LEFT),
+        'more space on the outer side of each separator',
+    );
     let content = gridContent(grids()[0]);
     assert(content.length === 1 && isPlus(content[0]), 'empty workspace is a "+"');
 
@@ -377,6 +409,44 @@ export async function run() {
         'landed',
     );
 
+    step('a dot per window, up to four, the same under every app');
+    await switchTo(1);
+    await waitFor(() => items().length === appCount, 'apps of workspace 2');
+    await waitFor(
+        () => !Main.layoutManager.uiGroup.get_children().some(isFlying),
+        'landed',
+    );
+    await Scripting.waitLeisure();
+    const tracker = Shell.WindowTracker.get_default();
+    const allDots = [];
+    for (const item of items()) {
+        const {app} = item.child;
+        const windows = testWindows().filter(
+            w =>
+                tracker.get_window_app(w) === app && w.located_on_workspace(workspace(1)),
+        ).length;
+        const row = item.child._iconContainer
+            .get_children()
+            .find(c => c.has_style_class_name?.('epictetus-dock-dots'));
+        assert(row, 'dot row under the icon');
+        const dots = row.get_children();
+        assert(
+            dots.length === Math.min(windows, 4),
+            `${dots.length} dots for ${windows} windows`,
+        );
+        allDots.push(...dots);
+    }
+    assert(allDots.length > 1, `several dots (${allDots.length})`);
+    const [w0, h0] = allDots[0].get_size();
+    assert(
+        allDots.every(d => d.width === w0 && d.height === h0 && d.visible && d.mapped),
+        'every dot has the same size',
+    );
+    assert(
+        items().every(i => i.child._dot.opacity === 0),
+        "the shell's single dot is hidden",
+    );
+
     step('closing the windows removes the apps');
     await Scripting.destroyTestWindows();
     await waitFor(() => testWindows().length === 0, 'windows closed');
@@ -389,6 +459,29 @@ export async function run() {
         'items destroyed',
     );
     await waitFor(() => isPlus(gridContent(grids()[0])[0]), 'grid back to "+"');
+
+    step('app menus say "Add to favorites", and the shell\'s label comes back');
+    const favorites = AppFavorites.getAppFavorites();
+    const appSystem = Shell.AppSystem.get_default();
+    const unpinned = appSystem
+        .get_installed()
+        .filter(info => info.should_show())
+        .map(info => appSystem.lookup_app(info.get_id()))
+        .find(app => app && !favorites.isFavorite(app.id));
+    assert(unpinned, 'an installed app that is not a favorite');
+    const appMenu = new AppMenu(Main.layoutManager.dummyCursor, St.Side.TOP, {
+        favoritesSection: true,
+    });
+    appMenu.setApp(unpinned);
+    const favoriteLabel = () => appMenu._toggleFavoriteItem.label.text;
+    assert(favoriteLabel() === 'Add to favorites', `dock on: "${favoriteLabel()}"`);
+    settings.set_boolean('dock-enabled', false);
+    await assertGone('favorites label');
+    assert(favoriteLabel() !== 'Add to favorites', `dock off: "${favoriteLabel()}"`);
+    settings.set_boolean('dock-enabled', true);
+    await waitFor(() => dock(), 'dock back');
+    assert(favoriteLabel() === 'Add to favorites', `dock on again: "${favoriteLabel()}"`);
+    appMenu.destroy();
 
     step('toggle the feature on and off repeatedly');
     for (let i = 0; i < 5; i++) {

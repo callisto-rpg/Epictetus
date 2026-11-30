@@ -159,6 +159,8 @@ features/dock/
   windowOverlap.js  WindowOverlap: does a window of the active workspace cover
                     the dock's shown area (dodge)
   attention.js      AttentionAnimator + bounce/wiggle curves (unit-tested)
+  runningDots.js    RunningDots: a theme dot per window (up to 4) under an icon,
+                    in whole device pixels
 ```
 
 - The dock is an `St.BoxLayout` chrome actor (`trackFullscreen: true`). A
@@ -329,7 +331,9 @@ features/shellStyle/
                (blurred and dimmed with the overview progress) and a hidden frost layer
   glass.js     Glass: a panel in each WorkspaceBackground (patched _init) cloning
                the backdrop and frost, optionally in app folder tiles and the
-               folder dialog; GlassEffect shader for shape, tint, edge
+               folder dialog, and in the dock's workspace buttons and hovered app tiles
+               (dock-follow-overview-theme, always fully frosted); GlassEffect
+               shader for shape, tint, edge
 ```
 
 - The backdrop is a `Meta.BackgroundGroup` + `BackgroundManager` per monitor;
