@@ -5,8 +5,8 @@
  * Top bar: hidden on the desktop, shown in the overview (uncovered by the
  * shrinking workspace), and revealed on demand by a three-finger swipe down,
  * a keyboard shortcut or pressure against the top edge. A revealed bar hides
- * again after a delay. Pulling the swipe three times as far opens Quick
- * Settings.
+ * again after a delay. Pulling on past the revealed bar unrolls Quick
+ * Settings under the finger.
  *
  * Sources: Hide Top Bar (see panelController.js and CREDITS.md).
  */
@@ -19,13 +19,22 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {Feature} from '../../core/feature.js';
+import {MenuUnroll} from './menuUnroll.js';
 import {PanelController} from './panelController.js';
 import {PressureEdge} from '../../core/pressureEdge.js';
+import {SignalTracker} from '../../core/signalTracker.js';
 import {SWIPE_DISTANCE, SwipeDownGesture} from './swipeDownGesture.js';
 
 const SHORTCUT_KEY = 'topbar-shortcut';
-/** Swipe progress (in panel reveals) that opens Quick Settings. */
-const MENU_PROGRESS = 3;
+/**
+ * Swipe progress (in panel reveals) where Quick Settings starts to unroll,
+ * a little past the full bar so a generous reveal doesn't open it.
+ */
+const MENU_START = 1.2;
+/** Swipe progress from rolled up to fully unrolled. */
+const MENU_SPAN = 1.3;
+/** Release at or past this unroll keeps the menu open. */
+const MENU_KEEP = 0.5;
 /** Release at or past this progress keeps the panel shown. */
 const OPEN_PROGRESS = 0.5;
 
@@ -41,7 +50,11 @@ export default class TopBarFeature extends Feature {
     _shortcutBound = false;
     _dragStart = 0;
     _dragProgress = 0;
-    _menuOpened = false;
+    _menuTried = false;
+    /** @type {MenuUnroll | null} */
+    _unroll = null;
+    /** Touchpad events go to the menu's grab while it unrolls. */
+    _menuEvents = new SignalTracker();
 
     enable() {
         this._panel = new PanelController(this.settings.get_double('topbar-hide-delay'));
@@ -87,6 +100,9 @@ export default class TopBarFeature extends Feature {
     }
 
     disable() {
+        this._menuEvents.disconnectAll();
+        this._unroll?.destroy();
+        this._unroll = null;
         this._unbindShortcut();
         this._pressureEdge?.destroy();
         this._panel?.destroy();
@@ -115,30 +131,52 @@ export default class TopBarFeature extends Feature {
     _onSwipeBegin() {
         this._dragStart = this._panel.beginDrag();
         this._dragProgress = this._dragStart;
-        this._menuOpened = false;
+        this._menuTried = false;
     }
 
     /** @param {number} distance */
     _onSwipeUpdate(distance) {
-        if (this._menuOpened) return;
         this._dragProgress = Math.clamp(
             this._dragStart + distance / SWIPE_DISTANCE,
             0,
-            MENU_PROGRESS,
+            MENU_START + MENU_SPAN,
         );
         this._panel.drag(this._dragProgress);
-        if (this._dragProgress >= MENU_PROGRESS) {
-            this._menuOpened = true;
-            this.debug('swipe: quick settings');
-            this._panel.reveal();
-            this._panel.openQuickSettings();
-        }
+
+        const unroll = (this._dragProgress - MENU_START) / MENU_SPAN;
+        if (unroll > 0 && !this._menuTried) this._openMenu();
+        if (this._unroll?.active) this._unroll.progress = unroll;
     }
 
     _onSwipeEnd() {
-        if (this._menuOpened) return;
+        this._menuEvents.disconnectAll();
+        if (this._unroll?.active && this._unroll.progress >= MENU_KEEP) {
+            this.debug('swipe: quick settings');
+            this._unroll.unroll();
+            this._panel.reveal();
+            return;
+        }
+        if (this._unroll?.active) this._unroll.rollUp();
         if (this._dragProgress >= OPEN_PROGRESS) this._reveal('swipe');
         else this._panel.conceal();
+    }
+
+    _openMenu() {
+        this._menuTried = true;
+        const menu = Main.panel.statusArea.quickSettings?.menu;
+        if (!menu) return;
+        this._unroll?.destroy();
+        this._unroll = new MenuUnroll(menu);
+        if (!this._unroll.open()) {
+            this._unroll = null;
+            return;
+        }
+        // The menu's modal grab keeps the rest of the swipe from the stage.
+        this._menuEvents.connect(
+            menu.actor,
+            'captured-event::touchpad',
+            (_actor, event) => this._gesture.handleEvent(event),
+        );
     }
 
     _syncPressureEdge() {

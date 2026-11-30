@@ -58,12 +58,19 @@ feature's `enable()`, and the reverse happens in `disable()`.
 ```
 EpictetusPreferences.fillPreferencesWindow(window)
   settings = getSettings(); window._settings = settings  (kept alive)
-  Main     (prefs/mainPage.js):    one switch per feature (topbar-, dock-enabled),
+  Main     (prefs/mainPage.js):    one switch per feature (topbar-, dock-, corners-,
+                                   overview-enabled),
                                    debug-logging, about rows
   Top bar  (prefs/topBarPage.js):  top bar options; groups sensitive ← topbar-enabled (GET)
            (prefs/shortcutRow.js): shortcut row + capture dialog for `as` keys
   Dock     (prefs/dockPage.js):    visibility and attention animations (string keys
                                    with <choices>, Adw.ComboRow); sensitive ← dock-enabled
+  Corners  (prefs/cornersPage.js): an action per corner and trigger; banner when a
+                                   conflicting extension is active (D-Bus
+                                   GetExtensionInfo); sensitive ← corners-enabled
+           (prefs/choiceRow.js):  combo row for string keys with <choices>
+  Overview (prefs/overviewPage.js): at login, on an empty workspace;
+                                   sensitive ← overview-enabled
 ```
 
 Feature switches live on Main. Each implemented feature gets its own tab whose
@@ -85,6 +92,7 @@ features/topBar/
   index.js            TopBarFeature: wires triggers to the controller, settings
   panelController.js  panel position, strut, styles, auto-hide, overview, menus
   swipeDownGesture.js touchpad state machine (no Shell imports, unit-tested)
+  menuUnroll.js       Quick Settings unrolled by the swipe (clip + paper roll)
 core/pressureEdge.js  PressureBarrier + Meta.Barrier on the top (or bottom) edge,
                       shared with the dock
 ```
@@ -103,7 +111,15 @@ core/pressureEdge.js  PressureBarrier + Meta.Barrier on the top (or bottom) edge
 - **Swipe** = `captured-event::touchpad` on the stage. Direction is decided
   after 8 units, before the shell's own trackers (16), so a down swipe never
   reaches the overview tracker and other swipes are untouched. Progress =
-  distance / 300; release ≥ 0.5 keeps the bar, ≥ 3 opens Quick Settings.
+  distance / 300; release ≥ 0.5 keeps the bar.
+- **Unroll** = pulling on past 1.2 opens Quick Settings with no animation and
+  unrolls it under the finger (fully at 2.5): `MenuUnroll` clips the menu
+  actor below an edge that carries a paper roll (an actor with the
+  `popup-menu-content` class, so it has the menu's colours, sized and placed
+  in a `BEFORE_REDRAW` later after allocation changes). The menu's modal grab
+  takes the rest of the swipe from the stage, so the gesture also listens on
+  `captured-event::touchpad` of the menu actor. Release at half unrolled or
+  more finishes the unroll; less rolls it back up and closes it.
 - **Super+S / Super+V** (`Panel.toggleQuickSettings` / `toggleCalendar`) are
   wrapped with `InjectionManager` so a hidden panel is shown before its menu
   opens.
@@ -118,6 +134,9 @@ features/dock/
                     apps, the other workspaces' grids, workspace-switch flights,
                     which apps demand attention
   workspaceGrid.js  WorkspaceGrid: a button with up to 4 small icons (2×2)
+  workspaceMenu.js  WorkspaceMenu: right-click menu with the workspace's name
+  workspaceNames.js WorkspaceNames: GNOME's workspace-names, kept in step with
+                    inserted and removed workspaces
   iconFlights.js    IconFlights: clones flying between dock places on a switch
   windowOverlap.js  WindowOverlap: does a window of the active workspace cover
                     the dock's shown area (dodge)
@@ -132,9 +151,9 @@ features/dock/
   allocation. For the same reason it is first filled in a `BEFORE_REDRAW`
   later, not in its constructor. `min-height` is one tile, so its height
   doesn't change.
-- Children, left to right: a grid per earlier workspace, a separator, the
-  active workspace's app items, a separator, a grid per later workspace.
-  Separators show only when their side has grids. Items and grids are both
+- Children, left to right: the left "+", a grid per earlier workspace, a
+  separator, the active workspace's app items, a separator, a grid per later
+  workspace. Separators show only when their side has grids. Items and grids are both
   `Dash.DashItemContainer`s, so they grow and shrink (scale) when they come
   and go, and show a label on hover ("Workspace N" for grids).
 - App items are the shell's own `AppDisplay.AppIcon` (not draggable), so
@@ -150,7 +169,24 @@ features/dock/
 - **Grids** (`WorkspaceGrid`): fixed positions in a 44 px square (a
   `GridLayout` divides by zero while its item is at scale 0). 1–4 apps: their
   icons row by row; more: three icons and a "+"; none: one large "+".
-  Clicking activates the workspace.
+  Left click activates the workspace; right click opens the rename menu
+  (when names are on).
+- **New workspace buttons** (`dock-new-workspace-buttons`, dynamic workspaces
+  only): the left "+" is a `WorkspaceGrid` with no workspace; it runs
+  `Main.wm.insertWorkspace(0)` (unless the first workspace is already empty)
+  and activates workspace 0. The right "+" is the grid of the trailing empty
+  workspace the shell always keeps; it is hidden when the option is off.
+  Both are labelled "New workspace" and have no rename menu.
+- **Tooltips** (`dock-tooltips`): the items' hover labels (apps and grids)
+  only show when on.
+- **Names** (`dock-workspace-names`, needs tooltips): `WorkspaceNames` reads
+  and writes `org.gnome.desktop.wm.preferences workspace-names` (by
+  position). It splices the list on `workspace-removed` and wraps
+  `WindowManager.prototype.insertWorkspace` (InjectionManager) to insert an
+  empty name, so names stay with their workspace. A grid's label is its name,
+  or "Workspace N". The `WorkspaceMenu` (a `PopupMenu` with an `St.Entry`,
+  one `PopupMenuManager` per dock) saves on Enter; it holds the dock open
+  like the app menus.
 - **Workspace switch** (`active-workspace-changed`, from a grid click or
   anywhere else): before rebuilding, the stage rectangles of the new
   workspace's grid icons and of the current full icons are recorded; then
@@ -192,6 +228,48 @@ features/dock/
 - **Unredirection** is paused while the dock (or a popped-out icon) is shown
   without a strut outside the overview, as for the top bar.
 
+## Corners feature
+
+```
+features/corners/
+  index.js    CornersFeature: a Corner per corner of the primary monitor,
+              rebuilt on settings, monitors-changed and panel height changes
+  corner.js   Corner: two Meta.Barriers + a PressureBarrier for pushes, a 3 px
+              reactive top-chrome actor for clicks, ripples (from CHC-E)
+  actions.js  the actions (from CHC-E)
+```
+
+- Keys: `corners-<corner>-<trigger>`, corner = top-left | top-right |
+  bottom-left | bottom-right, trigger = push | left-click | middle-click |
+  right-click. `corners-top-left-push` doesn't exist: GNOME's own hot corner
+  owns it and is never touched (§6).
+- Barriers and actor are created only for triggers that have an action.
+  Barriers are one panel height long, like GNOME's, and the top bar and dock
+  pressure edges stop that far from each corner, so they never overlap.
+- Pushes work in NORMAL and OVERVIEW action modes, not over a fullscreen
+  window (outside the overview). The click actor is tracked with
+  `trackFullscreen`, so fullscreen apps get their corners back.
+- A corner another monitor continues past (sideways or vertically) gets
+  nothing, as GNOME does for its hot corners.
+- Not borrowed from CHC-E: replacing `LayoutManager._updateHotCorners` and
+  subclassing `Layout.HotCorner`.
+
+## Overview feature
+
+```
+features/overview/
+  index.js  OverviewFeature: start in the overview, show it on empty workspaces
+```
+
+- **Login**: during startup, before the startup animation has read it,
+  `LayoutManager._startInOverview` is set (and restored by `disable()` if
+  still unread). Later in startup, the overview is shown on `startup-complete`.
+  Never after startup (unlocking re-enables extensions).
+- **Empty workspace**: `active-workspace-changed` → `BEFORE_REDRAW` later →
+  `Main.overview.show()` if the overview is hidden, the action mode is NORMAL
+  and the workspace has no window other than skip-taskbar or all-workspaces
+  ones.
+
 ## Tests
 
 `tests/` is dev-only (never shipped).
@@ -201,4 +279,6 @@ features/dock/
   scripts. Each runs in a throwaway headless shell with the packed zip
   installed, drives it with virtual keyboard/pointer devices and test windows,
   and fails on any assertion or on a JS error mentioning Epictetus.
+  A `tests/shell/<name>.keyfile` holds settings that test's shell starts
+  with (`preset.sh`, passed as `--wrap`), for behaviour at login.
   Logs: `build/test-shell-<name>.log`.

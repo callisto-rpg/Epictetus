@@ -3,7 +3,7 @@
 A GNOME Shell extension for a clean, efficient desktop that makes the best use of
 screen corners and screen space.
 
-> Status: the top bar and the dock work, corners are not implemented yet.
+> Status: the top bar, the dock, hot corners and the overview tweaks work.
 > Every feature is off by default.
 
 - **Top bar** (done): hidden on the desktop so windows get the full height, and
@@ -19,12 +19,17 @@ screen corners and screen space.
   (hidden while a window overlaps it); push the pointer against the bottom edge
   to reveal a hidden dock. Always shown in the overview, in place of the
   overview's dash. Icons of apps that demand attention bounce or wiggle (also
-  out of a hidden dock).
+  out of a hidden dock). With dynamic workspaces, a "+" at each end adds a
+  workspace. Optional tooltips, and workspace names (right-click a
+  workspace).
 
-Planned for v1:
+- **Overview tweaks** (done): open the overview at login, and when you switch
+  to a workspace without windows. Each can be turned off.
 
-- **Corners**: actions on all four corners, triggered by touch, pressure, or
-  left/middle/right click.
+- **Hot corners** (done): an action for each corner of the screen, on a push
+  into the corner or a left, right or middle click: the app grid, the system
+  menu, switching workspace, moving a window or app to the next or previous
+  workspace. GNOME's own top-left hot corner stays as it is.
 
 Supports GNOME Shell 50.
 

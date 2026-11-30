@@ -11,13 +11,23 @@ import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js'
 import * as AppDisplay from 'resource:///org/gnome/shell/ui/appDisplay.js';
 import * as Dash from 'resource:///org/gnome/shell/ui/dash.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {SignalTracker} from '../../core/signalTracker.js';
 import {AttentionAnimator} from './attention.js';
 import {IconFlights, stageRect} from './iconFlights.js';
 import {WorkspaceGrid} from './workspaceGrid.js';
+import {WorkspaceMenu} from './workspaceMenu.js';
 
 const ICON_SIZE = 48;
+
+/**
+ * @typedef {object} GridEntry
+ * @property {Dash.DashItemContainer} item
+ * @property {WorkspaceGrid} grid
+ * @property {boolean} isNew - a "+" that makes a new workspace
+ * @property {WorkspaceMenu | null} menu - the rename menu, made on first use
+ */
 
 /**
  * Puts the dock at the bottom centre of the primary monitor while it is
@@ -42,7 +52,9 @@ const BottomCentreConstraint = GObject.registerClass(
 /**
  * A row at the bottom centre of the primary monitor: the app icons of the
  * active workspace, between two separators, with a 2×2 grid for each other
- * workspace on its side (earlier workspaces left, later ones right). Icons,
+ * workspace on its side (earlier workspaces left, later ones right). With
+ * dynamic workspaces, a "+" at each end makes a new workspace: the left one
+ * before the first, the right one is the trailing empty workspace. Icons,
  * menus and labels are the shell's own dash pieces.
  *
  * The dock only places itself; DockFeature slides it (`translation_y`).
@@ -53,8 +65,15 @@ export class Dock {
     #attentionSignals = new SignalTracker();
     /** @type {Map<Shell.App, Dash.DashItemContainer>} */
     #items = new Map();
-    /** @type {Map<Meta.Workspace, {item: Dash.DashItemContainer, grid: WorkspaceGrid}>} */
+    /** @type {Map<Meta.Workspace, GridEntry>} */
     #grids = new Map();
+    /** @type {GridEntry | null} the left "+" */
+    #newFirst = null;
+    #menuManager;
+    #newWorkspaceButtons = true;
+    #tooltips = false;
+    /** @type {import('./workspaceNames.js').WorkspaceNames | null} */
+    #names = null;
     /** @type {Meta.Workspace | null} */
     #active = null;
     #flights = new IconFlights(ICON_SIZE);
@@ -89,6 +108,7 @@ export class Dock {
             track_hover: true,
         });
         this.actor.add_constraint(new BottomCentreConstraint());
+        this.#menuManager = new PopupMenu.PopupMenuManager(this.actor);
         Main.layoutManager.addChrome(this.actor, {
             affectsStruts: true,
             trackFullscreen: true,
@@ -163,6 +183,20 @@ export class Dock {
         const wasActive = this.#attention.active;
         this.#attention.setStyle(style);
         if (this.#attention.active !== wasActive) this.#onChange();
+    }
+
+    /**
+     * @param {object} options
+     * @param {boolean} options.newWorkspaceButtons - a "+" at each end
+     * @param {boolean} options.tooltips - labels on hover
+     * @param {import('./workspaceNames.js').WorkspaceNames | null} options.names -
+     *   workspace names, which can then be edited by a right click
+     */
+    setOptions({newWorkspaceButtons, tooltips, names}) {
+        this.#newWorkspaceButtons = newWorkspaceButtons;
+        this.#tooltips = tooltips;
+        this.#names = names;
+        this.#queueUpdate();
     }
 
     /** @param {boolean} affectsStruts */
@@ -356,11 +390,21 @@ export class Dock {
 
         const left = [];
         const right = [];
-        const workspaces = new Set();
-        for (let i = 0; i < workspaceManager.n_workspaces; i++) {
+        const shown = new Set();
+        const n = workspaceManager.n_workspaces;
+        const newButtons =
+            this.#newWorkspaceButtons && Meta.prefs_get_dynamic_workspaces();
+        for (let i = 0; i < n; i++) {
             const workspace = workspaceManager.get_workspace_by_index(i);
-            workspaces.add(workspace);
             if (workspace === active) continue;
+            const workspaceApps = this.#appsOf(workspace);
+            // The shell keeps one empty workspace last: the right "+".
+            const isNew =
+                Meta.prefs_get_dynamic_workspaces() &&
+                i === n - 1 &&
+                !workspaceApps.length;
+            if (isNew && !newButtons) continue;
+            shown.add(workspace);
             let entry = this.#grids.get(workspace);
             if (!entry) {
                 entry = this.#createGrid(workspace);
@@ -368,16 +412,29 @@ export class Dock {
                 this.actor.add_child(entry.item);
                 entry.item.show(animate);
             }
-            entry.grid.setApps(this.#appsOf(workspace));
-            entry.item.setLabelText(_('Workspace %d').format(i + 1));
+            entry.isNew = isNew;
+            entry.grid.setApps(workspaceApps);
+            entry.item.setLabelText(isNew ? _('New workspace') : this.#workspaceName(i));
             (i < active.index() ? left : right).push(entry.item);
         }
         for (const [workspace, {item}] of this.#grids) {
-            if (workspace !== active && workspaces.has(workspace)) continue;
+            if (shown.has(workspace)) continue;
             this.#grids.delete(workspace);
             if (animate) item.animateOutAndDestroy();
             else item.destroy();
         }
+
+        if (newButtons && !this.#newFirst) {
+            this.#newFirst = this.#createGrid(null);
+            this.#newFirst.item.setLabelText(_('New workspace'));
+            this.actor.add_child(this.#newFirst.item);
+            this.#newFirst.item.show(animate);
+        } else if (!newButtons && this.#newFirst) {
+            if (animate) this.#newFirst.item.animateOutAndDestroy();
+            else this.#newFirst.item.destroy();
+            this.#newFirst = null;
+        }
+        if (this.#newFirst) left.unshift(this.#newFirst.item);
         this.#separatorLeft.visible = left.length > 0;
         this.#separatorRight.visible = right.length > 0;
 
@@ -398,19 +455,75 @@ export class Dock {
     }
 
     /**
-     * @param {Meta.Workspace} workspace
-     * @returns {{item: Dash.DashItemContainer, grid: WorkspaceGrid}}
+     * @param {number} index
+     * @returns {string}
+     */
+    #workspaceName(index) {
+        return this.#names?.get(index) || _('Workspace %d').format(index + 1);
+    }
+
+    /** Insert a workspace before the first one (unless that one is empty), and go there. */
+    #addFirstWorkspace() {
+        const workspaceManager = global.workspace_manager;
+        const first = workspaceManager.get_workspace_by_index(0);
+        if (this.#windowsOf(first).length) Main.wm.insertWorkspace(0);
+        workspaceManager.get_workspace_by_index(0).activate(global.get_current_time());
+    }
+
+    /**
+     * @param {Meta.Workspace | null} workspace - null for the left "+"
+     * @returns {GridEntry}
      */
     #createGrid(workspace) {
         const item = new Dash.DashItemContainer();
-        const grid = new WorkspaceGrid(workspace);
-        item.setChild(grid.actor);
-        grid.actor.connect('notify::hover', () => {
-            if (grid.actor.hover) item.showLabel();
+        /** @type {GridEntry} */
+        const entry = {item, grid: null, isNew: !workspace, menu: null};
+        entry.grid = new WorkspaceGrid(workspace, {
+            onActivate: () => {
+                item.hideLabel();
+                if (workspace) workspace.activate(global.get_current_time());
+                else this.#addFirstWorkspace();
+            },
+            onMenu: () => {
+                if (!workspace || entry.isNew || !this.#names) return;
+                item.hideLabel();
+                entry.menu ??= this.#createMenu(entry, workspace);
+                const index = workspace.index();
+                entry.menu.open(
+                    this.#names.get(index),
+                    _('Workspace %d').format(index + 1),
+                );
+            },
+        });
+        const {actor} = entry.grid;
+        item.setChild(actor);
+        actor.connect('notify::hover', () => {
+            if (actor.hover && this.#tooltips) item.showLabel();
             else item.hideLabel();
         });
-        grid.actor.connect('clicked', () => item.hideLabel());
-        return {item, grid};
+        actor.connect('destroy', () => entry.menu?.destroy());
+        return entry;
+    }
+
+    /**
+     * @param {GridEntry} entry
+     * @param {Meta.Workspace} workspace
+     * @returns {WorkspaceMenu}
+     */
+    #createMenu(entry, workspace) {
+        const menu = new WorkspaceMenu(entry.grid.actor, this.#menuManager, name =>
+            this.#names?.set(workspace.index(), name),
+        );
+        let open = false;
+        const setOpen = opened => {
+            if (opened === open) return;
+            open = opened;
+            this.#openMenus += opened ? 1 : -1;
+            this.#onChange();
+        };
+        menu.menu.connect('open-state-changed', (_menu, opened) => setOpen(opened));
+        menu.menu.connect('destroy', () => setOpen(false));
+        return menu;
     }
 
     /** @param {Set<Shell.App>} urgent */
@@ -442,7 +555,7 @@ export class Dock {
         item.setLabelText(app.get_name());
 
         const syncLabel = () => {
-            if (icon.shouldShowTooltip()) item.showLabel();
+            if (this.#tooltips && icon.shouldShowTooltip()) item.showLabel();
             else item.hideLabel();
         };
         icon.connect('notify::hover', syncLabel);
@@ -495,6 +608,7 @@ export class Dock {
         this.#signals.disconnectAll();
         this.#items.clear();
         this.#grids.clear();
+        this.#newFirst = null;
     }
 
     destroy() {

@@ -30,6 +30,7 @@ import {Feature} from '../../core/feature.js';
 import {PressureEdge} from '../../core/pressureEdge.js';
 import {Dock} from './dock.js';
 import {WindowOverlap} from './windowOverlap.js';
+import {WorkspaceNames} from './workspaceNames.js';
 
 const SLIDE_TIME = 200;
 /** How long a revealed dock stays once the pointer is off it. */
@@ -46,6 +47,8 @@ export default class DockFeature extends Feature {
     _pressureEdge = null;
     /** @type {InjectionManager | null} */
     _injections = null;
+    /** @type {WorkspaceNames | null} */
+    _names = null;
     _inOverview = false;
     /** Revealed by pressure or by the pointer, until the hide delay ends. */
     _pinned = false;
@@ -90,6 +93,11 @@ export default class DockFeature extends Feature {
             ['dock-visibility', 'dock-attention-revealed', 'dock-attention-hidden'],
             () => this._sync(),
         );
+        this.onSettingsChanged(
+            ['dock-new-workspace-buttons', 'dock-tooltips', 'dock-workspace-names'],
+            () => this._syncOptions(),
+        );
+        this._syncOptions();
         this._sync(false);
     }
 
@@ -106,6 +114,8 @@ export default class DockFeature extends Feature {
         this._pressureEdge = null;
         this._overlap?.destroy();
         this._overlap = null;
+        this._names?.destroy();
+        this._names = null;
         this._dock?.destroy();
         this._dock = null;
         this._pinned = false;
@@ -125,6 +135,29 @@ export default class DockFeature extends Feature {
         });
         dash.hide();
         dash.queue_relayout();
+    }
+
+    _syncOptions() {
+        const tooltips = this.settings.get_boolean('dock-tooltips');
+        // Names show in the tooltips, so naming needs them.
+        const naming = tooltips && this.settings.get_boolean('dock-workspace-names');
+        if (naming && !this._names)
+            this._names = new WorkspaceNames(() =>
+                this._dock?.setOptions(this._options()),
+            );
+        else if (!naming && this._names) {
+            this._names.destroy();
+            this._names = null;
+        }
+        this._dock.setOptions(this._options());
+    }
+
+    _options() {
+        return {
+            newWorkspaceButtons: this.settings.get_boolean('dock-new-workspace-buttons'),
+            tooltips: this.settings.get_boolean('dock-tooltips'),
+            names: this._names,
+        };
     }
 
     /** @returns {string} 'always', 'autohide' or 'dodge' */

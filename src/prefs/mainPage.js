@@ -51,6 +51,18 @@ export function buildMainPage(prefs, settings) {
                 'The apps of the current workspace at the bottom of the screen, with the other workspaces beside them.',
             ),
         ],
+        [
+            'corners-enabled',
+            _('Hot corners'),
+            _(
+                'Actions for the corners of the screen, by pushing the pointer or clicking.',
+            ),
+        ],
+        [
+            'overview-enabled',
+            _('Overview tweaks'),
+            _('Open the overview at login and on empty workspaces.'),
+        ],
     ];
     for (const [key, title, subtitle] of features) {
         const row = new Adw.SwitchRow({title, subtitle});

@@ -3,39 +3,10 @@
 
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
-import Gtk from 'gi://Gtk';
 
 import {gettext as _} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
-/**
- * A combo row for a string key with fixed choices.
- *
- * @param {Gio.Settings} settings
- * @param {string} key
- * @param {string} title
- * @param {string} subtitle
- * @param {Array<[string, string]>} choices - [value, label]
- * @returns {Adw.ComboRow}
- */
-function choiceRow(settings, key, title, subtitle, choices) {
-    const row = new Adw.ComboRow({
-        title,
-        subtitle,
-        model: Gtk.StringList.new(choices.map(([, label]) => label)),
-    });
-    const values = choices.map(([value]) => value);
-    const load = () => {
-        row.selected = Math.max(0, values.indexOf(settings.get_string(key)));
-    };
-    load();
-    const id = settings.connect(`changed::${key}`, load);
-    row.connect('notify::selected', () => {
-        const value = values[row.selected];
-        if (value && value !== settings.get_string(key)) settings.set_string(key, value);
-    });
-    row.connect('destroy', () => settings.disconnect(id));
-    return row;
-}
+import {choiceRow} from './choiceRow.js';
 
 /**
  * @param {Gio.Settings} settings
@@ -71,6 +42,41 @@ export function buildDockPage(settings) {
         ),
     );
     page.add(visibilityGroup);
+
+    const switchRow = (key, title, subtitle) => {
+        const row = new Adw.SwitchRow({title, subtitle});
+        settings.bind(key, row, 'active', Gio.SettingsBindFlags.DEFAULT);
+        return row;
+    };
+
+    const workspacesGroup = new Adw.PreferencesGroup({title: _('Workspaces')});
+    bindEnabled(workspacesGroup);
+    workspacesGroup.add(
+        switchRow(
+            'dock-new-workspace-buttons',
+            _('Show new workspace buttons'),
+            _('A “+” at each end of the dock. Only with dynamic workspaces.'),
+        ),
+    );
+    page.add(workspacesGroup);
+
+    const tooltipsGroup = new Adw.PreferencesGroup({title: _('Tooltips')});
+    bindEnabled(tooltipsGroup);
+    tooltipsGroup.add(
+        switchRow(
+            'dock-tooltips',
+            _('Show tooltips'),
+            _('The name of an app or workspace when the pointer is on it.'),
+        ),
+    );
+    const namesRow = switchRow(
+        'dock-workspace-names',
+        _('Name workspaces'),
+        _('Right-click a workspace to name it. Needs tooltips.'),
+    );
+    settings.bind('dock-tooltips', namesRow, 'sensitive', Gio.SettingsBindFlags.GET);
+    tooltipsGroup.add(namesRow);
+    page.add(tooltipsGroup);
 
     const animations = [
         ['none', _('None')],

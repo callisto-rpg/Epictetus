@@ -14,6 +14,21 @@
     color: #fff;
 }
 
+/* Top bar: the paper roll on the edge of a menu unrolled by the swipe. The
+   popup-menu-content class gives it the menu's own colours. */
+.popup-menu-content.epictetus-menu-roll {
+    padding: 0;
+    border-radius: 999px;
+    box-shadow: 0 3px 6px 0 rgba(0, 0, 0, 0.35);
+}
+
+.epictetus-menu-roll-shade {
+    border-radius: 999px;
+    background-gradient-direction: vertical;
+    background-gradient-start: rgba(255, 255, 255, 0.14);
+    background-gradient-end: rgba(0, 0, 0, 0.3);
+}
+
 /* Dock: min-height = one app tile, so the strut doesn't change with the apps. */
 #epictetus-dock {
     background-color: transparent;

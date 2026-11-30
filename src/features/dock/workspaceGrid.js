@@ -12,7 +12,8 @@ const GRID_SIZE = 2 * MINI_ICON_SIZE + SPACING;
 /**
  * A button showing up to four app icons of a workspace on a 2×2 grid; the
  * fourth slot becomes a "+" when there are more apps. An empty workspace is
- * a single "+". Clicking it activates the workspace.
+ * a single "+", and so is the dock's "new workspace" button (no workspace).
+ * A left click runs `onActivate`, a right click `onMenu`, if given.
  */
 export class WorkspaceGrid {
     /** @type {import('gi://Shell').default.App[]} */
@@ -23,8 +24,13 @@ export class WorkspaceGrid {
     #more = null;
     #grid;
 
-    /** @param {import('gi://Meta').default.Workspace} workspace */
-    constructor(workspace) {
+    /**
+     * @param {import('gi://Meta').default.Workspace | null} workspace
+     * @param {object} handlers
+     * @param {() => void} handlers.onActivate
+     * @param {() => void} [handlers.onMenu]
+     */
+    constructor(workspace, {onActivate, onMenu}) {
         this.workspace = workspace;
         // Fixed positions: a grid layout divides by a zero size while the
         // dock item grows from scale 0.
@@ -37,10 +43,12 @@ export class WorkspaceGrid {
             child: this.#grid,
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
+            button_mask: St.ButtonMask.ONE | St.ButtonMask.THREE,
         });
-        this.actor.connect('clicked', () =>
-            this.workspace.activate(global.get_current_time()),
-        );
+        this.actor.connect('clicked', (_button, clicked) => {
+            if (clicked === Clutter.BUTTON_SECONDARY) onMenu?.();
+            else onActivate();
+        });
         this.setApps([]);
     }
 

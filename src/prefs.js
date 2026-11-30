@@ -3,8 +3,10 @@
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
+import {buildCornersPage} from './prefs/cornersPage.js';
 import {buildDockPage} from './prefs/dockPage.js';
 import {buildMainPage} from './prefs/mainPage.js';
+import {buildOverviewPage} from './prefs/overviewPage.js';
 import {buildTopBarPage} from './prefs/topBarPage.js';
 
 export default class EpictetusPreferences extends ExtensionPreferences {
@@ -19,5 +21,7 @@ export default class EpictetusPreferences extends ExtensionPreferences {
         window.add(buildMainPage(this, settings));
         window.add(buildTopBarPage(settings));
         window.add(buildDockPage(settings));
+        window.add(buildCornersPage(settings));
+        window.add(buildOverviewPage(settings));
     }
 }

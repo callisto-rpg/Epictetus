@@ -7,6 +7,7 @@
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
+import Graphene from 'gi://Graphene';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
@@ -243,7 +244,7 @@ export async function run() {
         `file://${ext.path}/features/topBar/index.js`
     );
     const logger = {debug: () => {}, warn: console.warn, error: console.error};
-    const feature = new TopBarFeature({name: 'topBarTest', settings, logger});
+    let feature = new TopBarFeature({name: 'topBarTest', settings, logger});
     feature.enable();
     await waitFor(hidden, 'test feature hid the panel');
     const gesture = feature._gesture;
@@ -264,16 +265,58 @@ export async function run() {
     swipe(gesture, [10, 300, -400]);
     await waitFor(hidden, 'down then back up: hidden');
 
+    // Quick Settings unrolls past 1.2 reveals; fully unrolled at 2.5.
+    const menu = quickSettings();
+    const rolls = () =>
+        Main.uiGroup
+            .get_children()
+            .filter(c => c.has_style_class_name?.('epictetus-menu-roll'));
+    /** @returns {number} visible part of the menu content, 0 to 1 */
+    const unrolled = () => {
+        const [, clipY, , clipHeight] = menu.actor.get_clip();
+        const {y: top} = menu.box.apply_relative_transform_to_point(
+            menu.actor,
+            new Graphene.Point3D(),
+        );
+        return (clipY + clipHeight - top) / menu.box.height;
+    };
+
+    swipe(gesture, [10, 300, 140], false);
+    await waitFor(() => menu.isOpen, 'pulling past the bar opens the menu');
+    await Scripting.waitLeisure();
+    assert(menu.actor.has_clip, 'menu clipped while unrolling');
+    const partly = unrolled();
+    assert(partly > 0.1 && partly < 0.4, `menu partly unrolled (${partly})`);
+    assert(rolls().length === 1 && rolls()[0].visible, 'paper roll on the edge');
+    swipe(gesture, [], true);
+    await waitFor(() => !menu.isOpen, 'released early: rolled back up and closed');
+    assert(!menu.actor.has_clip, 'clip removed after rolling up');
+    assert(rolls().length === 0, 'roll removed after rolling up');
+    await waitFor(hidden, 'bar auto-hides after the closed menu', 3000);
+
     swipe(gesture, [10, 300, 300, 300]);
     await waitFor(
-        () => quickSettings().isOpen,
-        'three times the distance opens Quick Settings',
+        () => menu.isOpen && !menu.actor.has_clip,
+        'a long pull unrolls Quick Settings',
     );
+    assert(rolls().length === 0, 'roll removed once unrolled');
+    assert(shown(), 'bar shown under the menu');
     Main.panel.closeQuickSettings();
     await waitFor(hidden, 'hidden after Quick Settings closes', 3000);
 
+    swipe(gesture, [10, 300, 200], false);
+    await waitFor(() => menu.isOpen, 'menu unrolling before the feature goes');
+
+    feature.destroy();
+    assert(!menu.actor.has_clip && rolls().length === 0, 'destroy drops the unroll');
+    Main.panel.closeQuickSettings();
+    await waitFor(() => !menu.isOpen, 'menu closed');
+    feature = new TopBarFeature({name: 'topBarTest', settings, logger});
+    feature.enable();
+    await waitFor(hidden, 'test feature hid the panel again');
+
     settings.set_boolean('topbar-gesture-enabled', false);
-    swipe(gesture, [10, 300]);
+    swipe(feature._gesture, [10, 300]);
     await Scripting.sleep(300);
     assert(hidden(), 'gesture off: swipe ignored');
     settings.set_boolean('topbar-gesture-enabled', true);

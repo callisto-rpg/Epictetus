@@ -152,8 +152,8 @@ Design choices:
   overview tracker throw `Invalid overview shown transition from HIDDEN to
 HIDING` (seen 20 times in this machine's journal).
 - **Swipe distance** = 300 touchpad units for a full reveal (the shell's own
-  base), so Quick Settings opens at 900 units. Release uses the halfway rule
-  only (no velocity flick), as specified.
+  base). Quick Settings unrolls from 360 to 750 units, following the finger.
+  Release uses the halfway rule only (no velocity flick), as specified.
 - **Shortcut toggles** (a second press hides). Default `<Super>z`, unbound on
   this machine.
 - **Pressure barrier** spans the primary monitor's top edge minus one panel
@@ -266,3 +266,98 @@ Design choices:
   transparent) and a hover highlight. No settings were added.
 - Attention animations stay on the current workspace's icons; grid icons
   don't animate.
+
+## 11. Overview tweaks (v1), 2026-11-30
+
+User requirements: open the overview at login, and when an empty workspace
+is opened. One "Overview tweaks" switch in Main, and both behaviours as
+switches in an Overview tab (both on by default).
+
+Design choices:
+
+- **Login.** If the feature loads before the startup animation picks desktop
+  or overview, it sets `LayoutManager._startInOverview`, so the shell runs its
+  own start-in-overview animation. If it loads later (seen in the headless
+  test), the desktop zooms in as usual and the overview opens at
+  `startup-complete`. Off leaves GNOME's own `start-in-overview` setting in
+  charge; the user's global setting is never changed.
+- **Empty workspace** = no window on it except skip-taskbar and
+  all-workspaces windows (so windows of a secondary monitor that keeps them
+  on every workspace don't count). Minimized windows count.
+- Only a switch of the active workspace opens the overview: closing the last
+  window of the current workspace does not. Switches made from the overview,
+  on the lock screen or in a modal dialog are left alone.
+- The overview opens in a `BEFORE_REDRAW` later after the switch: a touchpad
+  switch activates the workspace from inside its animation's completion
+  handler. Opening the overview hides the window group, so a keyboard
+  switch's slide is not seen under it.
+- Written from scratch (the shell's own APIs, a few lines), no borrowed code.
+
+## 12. Hot corners (v1), 2026-11-30
+
+User requirements: CHC-E's corner part ("monitor" settings), with a "Hot
+Corners" switch in Main and a "Corners" tab. Per corner, an action for no
+click (pushing into the corner) and for left, right and middle click.
+Defaults:
+
+| Corner       | No click          | Left click         | Right click                       | Middle click                   |
+| ------------ | ----------------- | ------------------ | --------------------------------- | ------------------------------ |
+| Top left     | GNOME's: overview | App grid           | App grid                          | App grid                       |
+| Top right    | none              | System menu        | System menu                       | System menu                    |
+| Bottom left  | none              | Previous workspace | Move window to previous workspace | Move app to previous workspace |
+| Bottom right | none              | Next workspace     | Move window to next workspace     | Move app to next workspace     |
+
+Design choices:
+
+- **Top-left push is not configurable.** §6 says GNOME's hot corner stays as
+  it is, and the requested default is GNOME's. The Corners tab shows it as a
+  fixed row pointing to Settings › Multitasking. CHC-E's way (replacing
+  `_updateHotCorners`) was not taken.
+- **Actions** (CHC-E's names in brackets): show the overview (toggle), app
+  grid (toggle; switches to the grid when the overview is open), system menu
+  (Quick Settings, through `Panel.toggleQuickSettings`, so a hidden top bar is
+  revealed first), previous/next workspace, move window to the
+  previous/next workspace and follow it, move app (all its windows on this
+  workspace) likewise. Moving before the first workspace makes a new one with
+  dynamic workspaces, as CHC-E and the shell's Super+Shift+Page Up do.
+  "Previous/next" is by workspace index, so it doesn't depend on layout.
+- Clicks act on press. A button set to "No effect" swallows the click on the
+  3 px corner; a corner with no click action has no actor at all.
+- Pressure threshold and barrier length are GNOME's (100 px, one panel
+  height); no settings for them yet. No ripple setting: ripples always play.
+- Not taken from CHC-E for now: scroll triggers, Ctrl variants, expanded
+  click areas, per-trigger fullscreen option, other monitors.
+- **Conflict warning (§6.2)**: a banner on the Corners tab when CHC-E or
+  Ubuntu's Tiling Assistant is active, asked over the
+  `org.gnome.Shell.Extensions` D-Bus interface. The dock's warning (§6.1) is
+  not done yet.
+
+## 13. Dock, part 4 (v1), 2026-11-30
+
+User requirements: a new workspace button on the left as well as the right,
+with a "Show new workspace button" switch (on by default). A "show tooltips"
+switch (off by default). A "name workspaces" switch (off by default, needs
+tooltips): right-click a workspace to type a name, shown in its tooltip
+instead of "Workspace N".
+
+Design choices:
+
+- **Right "+" = the trailing empty workspace** that GNOME keeps with dynamic
+  workspaces (the "+" grid of part 3). **Left "+"** inserts a workspace before
+  the first one, as Super+Shift+Page Up does from the first workspace, and
+  goes there; if the first workspace is already empty, it just goes there.
+- **Static workspaces: no "+" at all.** The shell only inserts workspaces in
+  dynamic mode, and the last fixed workspace is a real workspace, not a "new
+  workspace" button.
+- **Tooltips** covers both app and workspace labels. Off by default, as asked,
+  which also turns the app names off.
+- **Names are GNOME's own** `org.gnome.desktop.wm.preferences workspace-names`
+  (a global GNOME setting, by position): other tools show the same names, and
+  they persist. Epictetus keeps them with their workspace when one is
+  inserted before (any `insertWorkspace`) or removed, while the dock and
+  naming are on. With naming off, existing names are left alone and the
+  tooltips say "Workspace N".
+- The rename menu has a single entry: Enter saves, an empty name gives the
+  default back, Escape or clicking away cancels.
+- The current workspace has no grid, so it can't be renamed from the dock
+  until you switch away from it.

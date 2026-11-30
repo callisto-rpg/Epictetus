@@ -146,11 +146,6 @@ export class PanelController {
         else this.reveal();
     }
 
-    openQuickSettings() {
-        if (!Main.panel.statusArea.quickSettings?.menu.isOpen)
-            Main.panel.toggleQuickSettings();
-    }
-
     #setup() {
         const {overview, panel} = Main;
         this.#setStrut(false);
@@ -256,7 +251,7 @@ export class PanelController {
     }
 
     /**
-     * Run a panel menu toggle (Super+S, Super+V, the long swipe). A hidden
+     * Run a panel menu toggle (Super+S, Super+V). A hidden
      * panel is shown first; the menu opens on the next frame that paints the
      * panel, so the pointer pick sees the panel before the menu grab starts.
      *
