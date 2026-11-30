@@ -1,0 +1,11 @@
+{
+    "compilerOptions": {
+        "module": "ESNext",
+        "moduleResolution": "bundler",
+        "target": "ES2022",
+        "lib": ["ES2022"],
+        "checkJs": false,
+        "skipLibCheck": true
+    },
+    "include": ["src/**/*.js", "types/ambient.d.ts"]
+}

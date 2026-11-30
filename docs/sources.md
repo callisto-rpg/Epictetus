@@ -1,0 +1,93 @@
+# Source extensions map
+
+A map of where the planned v1 behaviour already exists in other extensions.
+**Nothing here has been copied yet.** When code is borrowed, follow the credits
+policy in `CLAUDE.md` and add a row to `CREDITS.md`.
+
+Surveyed 2026-11-30 from `~/.local/share/gnome-shell/extensions/`.
+
+## Summary
+
+| Extension                     | UUID                                          | Installed version | Shell versions                   | License                          | Evidence                                                                                                 |
+| ----------------------------- | --------------------------------------------- | ----------------- | -------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Dash to Dock                  | `dash-to-dock@micxgx.gmail.com`               | 110               | 45–51                            | **GPL-2.0-or-later**             | `COPYING` is GPLv2; upstream README: "version 2 or later". `desktopIconsIntegration.js` is 1-clause BSD. |
+| Hide Top Bar                  | `hidetopbar@mathieu.bidon.ca`                 | **not installed** | 45–51 (upstream `metadata.json`) | **GPL-3.0-or-later**             | Upstream README; GitLab license `gpl-3.0+`.                                                              |
+| Custom Hot Corners - Extended | `custom-hot-corners-extended@G-dH.github.com` | 50 ("50.0")       | 45–50                            | **GPL-3.0** (treat as **-only**) | `LICENSE` is GPLv3; file headers say `@license GPL-3.0` with no "or later".                              |
+| Just Perfection               | `just-perfection-desktop@just-perfection`     | 37                | 45–51                            | **GPL-3.0-only**                 | File headers: `@license GPL-3.0-only`.                                                                   |
+| Top Bar Organizer             | `top-bar-organizer@julian.gse.jsts.xyz`       | 16                | 45–50                            | **GPL-3.0-or-later**             | No license in the installed copy; GitLab API: `gpl-3.0+`, upstream `COPYING`.                            |
+| Auto Theme Switcher           | `auto-theme-switcher@amritashan.github.io`    | 11                | 45–50                            | **GPL-3.0-or-later**             | No license in the installed copy; upstream `LICENSE` notice: "version 3 … or any later version".         |
+| Blur my Shell                 | `blur-my-shell@aunetx`                        | 78                | 46–51                            | **GPL-3.0-or-later**             | `LICENSE` is GPLv3; upstream README: "version 3 or later".                                               |
+
+Upstream URLs:
+
+- Dash to Dock: https://github.com/micheleg/dash-to-dock
+- Hide Top Bar: https://gitlab.gnome.org/tuxor1337/hidetopbar (GitHub mirror: tuxor1337/hidetopbar)
+- Custom Hot Corners - Extended: https://github.com/G-dH/custom-hot-corners-extended
+- Just Perfection: https://gitlab.gnome.org/jrahmatzadeh/just-perfection
+- Top Bar Organizer: https://gitlab.gnome.org/june/top-bar-organizer
+- Auto Theme Switcher: https://github.com/amritashan/gnome-shell-extension-auto-theme-switcher
+- Blur my Shell: https://github.com/aunetx/blur-my-shell
+
+Licensing consequences: see `docs/decisions.md`. In short, code from Just
+Perfection or Custom Hot Corners can only be used under GPL-3.0, so a file that
+adapts it keeps `SPDX-License-Identifier: GPL-3.0-only`.
+
+## Per feature
+
+### topBar: hidden on the desktop, shown in the overview, peek gesture
+
+- **Hide Top Bar** (not installed, upstream tree): `panelVisibilityManager.js`
+  (show/hide logic, animation, overview tie-in), `intellihide.js` (window
+  overlap), `desktopIconsIntegration.js`. The most direct match for v1. Install it
+  or clone upstream before the top bar task.
+- **Just Perfection** `lib/API.js`: `panelHide(mode)` / `panelShow()` (around
+  lines 373–520, including how the panel's space is released and the overview
+  layout kept), `panelGetSize`/`panelSetSize`, `panelSetPosition`.
+  `lib/Manager.js` shows how options are wired to the API.
+- **Top Bar Organizer** `extensionModules/BoxOrderManager.js`: how panel boxes and
+  items are tracked. Only relevant if the peek view needs to know panel children.
+- **Blur my Shell** `components/panel/` (`panel_background.js`,
+  `window_proximity.js`): panel styling and window proximity detection.
+- Also installed but not on the list: `peek-top-bar-on-fullscreen@marcinjahn.com`
+  (peek mechanism), `panel-free@fthx`. Check their licenses before using them.
+
+### corners: per-corner actions via touch, pressure, left/middle/right click
+
+- **Custom Hot Corners - Extended** (GPL-3.0):
+    - `src/extension/hotCorners.js`: `CustomHotCorner extends Layout.HotCorner`,
+      `Layout.PressureBarrier` use, `Meta.Barrier` construction with `backend` (46+),
+      and the mapping of button-press/-release to primary/middle/secondary triggers
+      (lines ~330–410).
+    - `src/extension/actionTrigger.js`: dispatch from trigger to action.
+    - `src/extension/actions.js`: the action implementations (2,100 lines; take
+      only what v1 needs).
+    - `src/common/settings.js`, `src/prefs/monitorPages.js`, `actionChooserDialog.js`:
+      per-corner settings model and prefs UI.
+- **GNOME Shell** `ui/layout.js`: `HotCorner`, `PressureBarrier`,
+  `LayoutManager._updateHotCorners()` (core code, GPL-2.0-or-later).
+- Note: Ubuntu's `tiling-assistant@ubuntu.com` also reacts near screen edges.
+  Check for conflicts.
+
+### dock: autohiding dock, smart autohide, current-workspace apps, 2×2 workspace grids, no favourites
+
+- **Dash to Dock** (GPL-2.0-or-later):
+    - `docking.js` (2,983 lines): `DockedDash` (slide in/out, autohide, pressure
+      barrier via `_updatePressureBarrier`), `DockManager`.
+    - `intellihide.js`: `Intellihide`, which tracks windows overlapping the dock.
+      This is the "smart autohide" model.
+    - `dash.js`: `DockDash`, the dash subclass. `appIcons.js`:
+      `getInterestingWindows()` filters per workspace/monitor
+      (`isolate-workspaces` setting).
+    - `utils.js`: `GlobalSignalsHandler`, `InjectionsHandler` (cleanup patterns).
+- **Blur my Shell** `components/dock/` (`dash_to_dock.js`, `dock_surface.js`):
+  dock background styling.
+- Conflict: Ubuntu ships `ubuntu-dock@ubuntu.com` (a Dash to Dock fork) enabled by
+  default, and the user also has `dash-to-dock` and `dash-to-panel` installed. The
+  dock feature has to detect or document these.
+
+### Not tied to a v1 feature
+
+- **Auto Theme Switcher**: light/dark switching from sun times
+  (`themeController.js`, `solarCalculator.js`). Nothing in v1 uses it. Its
+  `logger.js` / `migrationManager.js` are reference patterns for settings
+  migrations later.

@@ -1,0 +1,14 @@
+{
+    "tabWidth": 4,
+    "printWidth": 90,
+    "singleQuote": true,
+    "bracketSpacing": false,
+    "arrowParens": "avoid",
+    "trailingComma": "all",
+    "overrides": [
+        {
+            "files": ["*.json", "*.md", "*.yml"],
+            "options": {"tabWidth": 4}
+        }
+    ]
+}

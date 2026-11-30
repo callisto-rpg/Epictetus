@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 callisto-rpg -->
+<schemalist gettext-domain="epictetus">
+  <schema id="org.gnome.shell.extensions.epictetus" path="/org/gnome/shell/extensions/epictetus/">
+
+    <!-- General -->
+    <key name="debug-logging" type="b">
+      <default>false</default>
+      <summary>Debug logging</summary>
+      <description>Write diagnostic messages to the system journal.</description>
+    </key>
+
+    <!--
+      Top bar
+      Feature-specific keys (peek gesture, overview behaviour, …) are added
+      by the v1 top bar task.
+    -->
+    <key name="topbar-enabled" type="b">
+      <default>false</default>
+      <summary>Enable the top bar feature</summary>
+    </key>
+
+    <!--
+      Corners
+      Feature-specific keys (per-corner actions for touch, pressure and
+      left/middle/right click) are added by the v1 corners task.
+    -->
+    <key name="corners-enabled" type="b">
+      <default>false</default>
+      <summary>Enable the corners feature</summary>
+    </key>
+
+    <!--
+      Dock
+      Feature-specific keys (autohide, smart autohide, workspace grid side, …)
+      are added by the v1 dock task.
+    -->
+    <key name="dock-enabled" type="b">
+      <default>false</default>
+      <summary>Enable the dock feature</summary>
+    </key>
+
+  </schema>
+</schemalist>

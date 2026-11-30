@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 callisto-rpg
+
+UUID        := epictetus@callisto-rpg
+SCHEMA      := org.gnome.shell.extensions.epictetus.gschema.xml
+BUILD_DIR   := build/$(UUID)
+DIST_DIR    := dist
+INSTALL_DIR := $(HOME)/.local/share/gnome-shell/extensions/$(UUID)
+# Directories under src/ besides the default files (extension.js, prefs.js,
+# metadata.json, stylesheet.css). Add new top-level source dirs here.
+EXTRA_DIRS  := core features prefs
+# Non-code files shipped in the extension.
+EXTRA_FILES := CREDITS.md
+DEVKIT      := /usr/libexec/mutter-devkit
+
+# Adds the extension to org.gnome.shell enabled-extensions without going
+# through the running shell. Needed right after a first install on Wayland,
+# where the running shell does not know the extension until the next login.
+define ENABLE_IN_SETTINGS
+gjs -c "const {Gio} = imports.gi; \
+const s = new Gio.Settings({schema_id: 'org.gnome.shell'}); \
+const l = s.get_strv('enabled-extensions'); \
+if (!l.includes('$(UUID)')) s.set_strv('enabled-extensions', [...l, '$(UUID)']); \
+Gio.Settings.sync();"
+endef
+
+.PHONY: all build install uninstall enable disable run-nested log prefs pack \
+        lint format check clean
+
+all: build
+
+build:
+	rm -rf $(BUILD_DIR)
+	mkdir -p $(BUILD_DIR)
+	cp -r src/. $(BUILD_DIR)/
+	cp $(EXTRA_FILES) $(BUILD_DIR)/
+	glib-compile-schemas --strict $(BUILD_DIR)/schemas
+
+install: build
+	rm -rf $(INSTALL_DIR)
+	mkdir -p $(INSTALL_DIR)
+	cp -r $(BUILD_DIR)/. $(INSTALL_DIR)/
+	@echo
+	@echo "Installed to $(INSTALL_DIR)"
+	@echo "Next: 'make enable', then log out and back in (Wayland cannot reload the shell)."
+	@echo "Or test without logging out: 'make run-nested'."
+
+uninstall:
+	rm -rf $(INSTALL_DIR)
+
+enable:
+	@gnome-extensions enable $(UUID) 2>/dev/null \
+	  || { $(ENABLE_IN_SETTINGS) && echo "Added $(UUID) to enabled-extensions; it loads at next login."; }
+
+disable:
+	gnome-extensions disable $(UUID)
+
+run-nested: install
+	@test -x $(DEVKIT) || { \
+	  echo "mutter-devkit is not installed. Install it with:"; \
+	  echo "    sudo apt install mutter-dev-bin"; \
+	  exit 1; }
+	@$(ENABLE_IN_SETTINGS)
+	dbus-run-session -- gnome-shell --devkit --wayland
+
+log:
+	journalctl -f -o cat /usr/bin/gnome-shell | grep --line-buffered -i 'epictetus'
+
+prefs:
+	gnome-extensions prefs $(UUID)
+
+pack: build
+	mkdir -p $(DIST_DIR)
+	gnome-extensions pack $(BUILD_DIR) --force --out-dir=$(DIST_DIR) \
+	  --schema=schemas/$(SCHEMA) \
+	  $(addprefix --extra-source=,$(EXTRA_DIRS) $(EXTRA_FILES))
+	@echo "Contents of $(DIST_DIR)/$(UUID).shell-extension.zip:"
+	@unzip -l $(DIST_DIR)/$(UUID).shell-extension.zip
+
+lint:
+	npx eslint .
+
+format:
+	npx prettier --write .
+
+check:
+	npx eslint .
+	npx prettier --check .
+
+clean:
+	rm -rf build $(DIST_DIR)

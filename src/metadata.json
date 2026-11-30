@@ -1,0 +1,9 @@
+{
+    "uuid": "epictetus@callisto-rpg",
+    "name": "Epictetus",
+    "description": "A clean, efficient desktop that makes the best use of screen corners and screen space.",
+    "shell-version": ["50"],
+    "settings-schema": "org.gnome.shell.extensions.epictetus",
+    "gettext-domain": "epictetus",
+    "version-name": "0.1.0"
+}
