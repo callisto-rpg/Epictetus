@@ -48,92 +48,117 @@ export function buildOverviewPage(settings) {
         'sensitive',
         Gio.SettingsBindFlags.GET,
     );
-    const blur = expanderRow(settings, 'shellstyle-blur', {
-        title: _('Shell background'),
-        subtitle: _('The wallpaper stays in place and is blurred behind the overview.'),
-    });
-    blur.add_row(
-        sliderRow(settings, 'shellstyle-blur-radius', {
-            title: _('Blur'),
-            lower: 5,
-            upper: 100,
-            mark: 40,
-        }),
+    const styleRows = [
+        [
+            'shellstyle-blur',
+            _('Blur Shell'),
+            _('The wallpaper stays in place and is blurred behind the overview.'),
+        ],
+        [
+            'shellstyle-glass-workspaces',
+            _('Glass Workspaces'),
+            _('Workspaces are frosted glass panels over the wallpaper.'),
+        ],
+    ];
+    for (const [key, title, subtitle] of styleRows) {
+        const row = new Adw.SwitchRow({title, subtitle});
+        settings.bind(key, row, 'active', Gio.SettingsBindFlags.DEFAULT);
+        styleGroup.add(row);
+        if (key === 'shellstyle-blur')
+            styleGroup.add(
+                blurLevelRow(settings, key, 'shellstyle-blur-radius', [5, 100, 40]),
+            );
+    }
+    styleGroup.add(darkenRow(settings));
+    styleGroup.add(
+        blurLevelRow(
+            settings,
+            'shellstyle-glass-workspaces',
+            'shellstyle-glass-blur-radius',
+            [5, 150, 90],
+        ),
     );
-    styleGroup.add(blur);
-
-    const glass = expanderRow(settings, 'shellstyle-glass-workspaces', {
-        title: _('Glass Workspaces'),
-        subtitle: _('Workspaces are frosted glass panels over the wallpaper.'),
-    });
-    glass.add_row(
-        sliderRow(settings, 'shellstyle-glass-blur-radius', {
-            title: _('Blur'),
-            lower: 10,
-            upper: 150,
-            mark: 90,
-        }),
-    );
-    const tint = new Adw.SwitchRow({
+    const tintRow = new Adw.SwitchRow({
         title: _('Tint'),
-        subtitle: _('Lighten the glass.'),
-    });
-    settings.bind('shellstyle-glass-tint', tint, 'active', Gio.SettingsBindFlags.DEFAULT);
-    glass.add_row(tint);
-    const tintStrength = sliderRow(settings, 'shellstyle-glass-tint-strength', {
-        title: _('Tint strength'),
-        subtitle: _('100 is the default for the light or dark style.'),
-        lower: 0,
-        upper: 300,
-        mark: 100,
+        subtitle: _('Lighten the glass panels.'),
     });
     settings.bind(
         'shellstyle-glass-tint',
-        tintStrength,
+        tintRow,
+        'active',
+        Gio.SettingsBindFlags.DEFAULT,
+    );
+    settings.bind(
+        'shellstyle-glass-workspaces',
+        tintRow,
         'sensitive',
         Gio.SettingsBindFlags.GET,
     );
-    glass.add_row(tintStrength);
-    styleGroup.add(glass);
+    styleGroup.add(tintRow);
+    const foldersRow = new Adw.SwitchRow({
+        title: _('Apply glass effect to App grid'),
+        subtitle: _('App folders are glass panels too.'),
+    });
+    settings.bind(
+        'shellstyle-glass-app-folders',
+        foldersRow,
+        'active',
+        Gio.SettingsBindFlags.DEFAULT,
+    );
+    settings.bind(
+        'shellstyle-glass-workspaces',
+        foldersRow,
+        'sensitive',
+        Gio.SettingsBindFlags.GET,
+    );
+    styleGroup.add(foldersRow);
     page.add(styleGroup);
 
     return page;
 }
 
 /**
- * An expander whose switch is bound to a boolean key; its rows are only
- * sensitive while the key is on.
- *
  * @param {Gio.Settings} settings
- * @param {string} key
- * @param {object} params
- * @param {string} params.title
- * @param {string} params.subtitle
- * @returns {Adw.ExpanderRow}
+ * @returns {Adw.ActionRow}
  */
-function expanderRow(settings, key, {title, subtitle}) {
-    const row = new Adw.ExpanderRow({
-        title,
-        subtitle,
-        show_enable_switch: true,
-        expanded: settings.get_boolean(key),
+function darkenRow(settings) {
+    const scale = new Gtk.Scale({
+        adjustment: new Gtk.Adjustment({
+            lower: 0,
+            upper: 90,
+            step_increment: 1,
+            page_increment: 10,
+        }),
+        digits: 0,
+        round_digits: 0,
+        draw_value: true,
+        value_pos: Gtk.PositionType.LEFT,
+        hexpand: true,
+        width_request: 220,
+        valign: Gtk.Align.CENTER,
     });
-    settings.bind(key, row, 'enable-expansion', Gio.SettingsBindFlags.DEFAULT);
+    settings.bind(
+        'shellstyle-darken',
+        scale.adjustment,
+        'value',
+        Gio.SettingsBindFlags.DEFAULT,
+    );
+    const row = new Adw.ActionRow({
+        title: _('Darken'),
+        subtitle: _('Dim the wallpaper behind the overview.'),
+    });
+    row.add_suffix(scale);
     return row;
 }
 
 /**
  * @param {Gio.Settings} settings
- * @param {string} key - an integer key
- * @param {object} params
- * @param {string} params.title
- * @param {string} [params.subtitle]
- * @param {number} params.lower
- * @param {number} params.upper
- * @param {number} params.mark - the default value
+ * @param {string} switchKey - the row is insensitive while this is off
+ * @param {string} key - the radius key
+ * @param {number[]} range - schema min, max and default (marked on the scale)
  * @returns {Adw.ActionRow}
  */
-function sliderRow(settings, key, {title, subtitle, lower, upper, mark}) {
+function blurLevelRow(settings, switchKey, key, [lower, upper, mark]) {
     const scale = new Gtk.Scale({
         adjustment: new Gtk.Adjustment({
             lower,
@@ -151,7 +176,8 @@ function sliderRow(settings, key, {title, subtitle, lower, upper, mark}) {
     });
     scale.add_mark(mark, Gtk.PositionType.BOTTOM, null);
     settings.bind(key, scale.adjustment, 'value', Gio.SettingsBindFlags.DEFAULT);
-    const row = new Adw.ActionRow({title, subtitle});
+    const row = new Adw.ActionRow({title: _('Blur level')});
     row.add_suffix(scale);
+    settings.bind(switchKey, row, 'sensitive', Gio.SettingsBindFlags.GET);
     return row;
 }

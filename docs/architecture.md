@@ -71,9 +71,9 @@ EpictetusPreferences.fillPreferencesWindow(window)
            (prefs/choiceRow.js):  combo row for string keys with <choices>
   Overview (prefs/overviewPage.js): at login, on an empty workspace;
                                    sensitive ← overview-enabled.
-                                   Epictetus Shell Styling group: expanders for
-                                   background (blur slider) and glass (blur,
-                                   tint, tint strength);
+                                   Epictetus Shell Styling group: blur, glass
+                                   switches, blur level / darken sliders,
+                                   tint and app grid glass switches;
                                    sensitive ← shellstyle-enabled
   Top bar  > Epictetus Menu group:  panelmenu-* rows, logo file chooser
                                    (Gtk.FileDialog); sensitive ← panelmenu-enabled
@@ -328,7 +328,8 @@ features/shellStyle/
   backdrop.js  Backdrop: per monitor, the wallpaper at the bottom of overviewGroup
                (blurred and dimmed with the overview progress) and a hidden frost layer
   glass.js     Glass: a panel in each WorkspaceBackground (patched _init) cloning
-               the backdrop and frost; GlassEffect shader for shape, tint, edge
+               the backdrop and frost, optionally in app folder tiles and the
+               folder dialog; GlassEffect shader for shape, tint, edge
 ```
 
 - The backdrop is a `Meta.BackgroundGroup` + `BackgroundManager` per monitor;

@@ -30,14 +30,21 @@ export default class ShellStyleFeature extends Feature {
                 this.settings.get_int('shellstyle-blur-radius'),
             ),
         );
+        this.onSettingsChanged(['shellstyle-darken'], () =>
+            this.#backdrop?.setDarken(this.settings.get_int('shellstyle-darken') / 100),
+        );
         this.onSettingsChanged(['shellstyle-glass-blur-radius'], () =>
             this.#backdrop?.setFrostRadius(
                 this.settings.get_int('shellstyle-glass-blur-radius'),
             ),
         );
-        this.onSettingsChanged(
-            ['shellstyle-glass-tint', 'shellstyle-glass-tint-strength'],
-            () => this.#glass?.setTint(this.#tint()),
+        this.onSettingsChanged(['shellstyle-glass-app-folders'], () =>
+            this.#glass?.setFolders(
+                this.settings.get_boolean('shellstyle-glass-app-folders'),
+            ),
+        );
+        this.onSettingsChanged(['shellstyle-glass-tint'], () =>
+            this.#glass?.setTinted(this.settings.get_boolean('shellstyle-glass-tint')),
         );
         this.signals.connect(Main.layoutManager, 'monitors-changed', () =>
             this.#rebuild(),
@@ -66,16 +73,17 @@ export default class ShellStyleFeature extends Feature {
             blurRadius: this.settings.get_int('shellstyle-blur-radius'),
             frost: glass,
             frostRadius: this.settings.get_int('shellstyle-glass-blur-radius'),
+            darken: this.settings.get_int('shellstyle-darken') / 100,
             dark,
         });
-        if (glass) this.#glass = new Glass(this.#backdrop, {dark, tint: this.#tint()});
+        if (glass) {
+            this.#glass = new Glass(this.#backdrop, {
+                dark,
+                tinted: this.settings.get_boolean('shellstyle-glass-tint'),
+                folders: this.settings.get_boolean('shellstyle-glass-app-folders'),
+            });
+        }
         this.debug(`blur ${blur}, glass ${glass}`);
-    }
-
-    /** @returns {number} tint strength, 1 for the colour scheme's own */
-    #tint() {
-        if (!this.settings.get_boolean('shellstyle-glass-tint')) return 0;
-        return this.settings.get_int('shellstyle-glass-tint-strength') / 100;
     }
 
     #teardown() {

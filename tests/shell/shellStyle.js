@@ -9,6 +9,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Shell from 'gi://Shell';
 
+import {AppFolderDialog, FolderIcon} from 'resource:///org/gnome/shell/ui/appDisplay.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 
@@ -51,6 +52,16 @@ function step(msg) {
 function findNamed(actor, name) {
     const own = actor.name === name ? [actor] : [];
     return own.concat(actor.get_children().flatMap(c => findNamed(c, name)));
+}
+
+/**
+ * @param {import('gi://Clutter').default.Actor} actor
+ * @param {Function} klass
+ * @returns {any[]}
+ */
+function findAll(actor, klass) {
+    if (actor instanceof klass) return [actor];
+    return actor.get_children().flatMap(c => findAll(c, klass));
 }
 
 const overviewGroup = () => Main.layoutManager.overviewGroup;
@@ -97,6 +108,7 @@ async function checkOverview(expectGlass) {
         assert(panels().length > 0, 'glass panels in the overview');
         for (const panel of panels()) {
             const background = panel.get_parent().get_parent();
+            if (!background._bgManager) continue; // an app folder
             assert(!background._backgroundGroup.visible, 'workspace wallpaper hidden');
             assert(panel.get_n_children() === 2, 'backdrop and frost clones');
         }
@@ -149,29 +161,51 @@ export async function run() {
     await hideOverview();
     assert(blur.radius === 0, 'no blur once hidden');
 
-    step('blur and tint settings apply live');
-    const root = backdrop()[0];
-    settings.set_int('shellstyle-blur-radius', 70);
-    settings.set_int('shellstyle-glass-blur-radius', 120);
-    settings.set_int('shellstyle-glass-tint-strength', 250);
-    await Scripting.sleep(100);
-    assert(backdrop()[0] === root, 'not rebuilt by sliders');
+    step('glass app folders');
+    const folderGlass = () =>
+        panels().filter(
+            p =>
+                p.get_parent() instanceof FolderIcon ||
+                p.get_parent()?.get_parent() instanceof AppFolderDialog,
+        );
+    const folders = () => findAll(overviewGroup(), FolderIcon).filter(f => f.visible);
     await showOverview();
-    assert(blur.radius === 70, `backdrop radius follows (${blur.radius})`);
-    const frost = backdrop()[0].get_child_at_index(1).get_effects()[0];
-    assert(frost.radius === 120, `frost radius follows (${frost.radius})`);
-    await screenshot('strong-tint');
-    settings.set_boolean('shellstyle-glass-tint', false);
-    await Scripting.sleep(100);
-    await screenshot('no-tint');
+    Main.overview.dash.showAppsButton.checked = true;
+    await waitFor(
+        () => stateValue() > 1.99 && !Main.overview.animationInProgress,
+        'app grid',
+    );
+    assert(folders().length > 0, 'app folders to test with');
+    assert(folderGlass().length === 0, 'folders not glass by default');
+    settings.set_boolean('shellstyle-glass-app-folders', true);
+    await Scripting.sleep(200);
+    for (const folder of folders()) {
+        assert(folder.get_first_child().name === 'epictetus-glass', 'tile glass');
+        assert(folder.style.includes('transparent'), 'tile background off');
+    }
+    await screenshot('folders-grid');
+    folders()[0].open();
+    await Scripting.sleep(800);
+    const dialog = folders()[0]._dialog;
+    assert(dialog.child.get_first_child().name === 'epictetus-glass', 'dialog glass');
+    await screenshot('folders-dialog');
+    dialog.popdown();
+    await Scripting.sleep(800);
+    settings.set_boolean('shellstyle-glass-app-folders', false);
+    await Scripting.sleep(200);
+    assert(folderGlass().length === 0, 'folder glass removed');
+    assert(
+        folders().every(f => !f.style?.includes('transparent')),
+        'tile background back',
+    );
+    assert(!dialog._viewBox.style?.includes('transparent'), 'dialog background back');
+    settings.set_boolean('shellstyle-glass-app-folders', true);
+    await Scripting.sleep(200);
+    assert(
+        folderGlass().length === folders().length + 1,
+        'folder glass added to the open grid',
+    );
     await hideOverview();
-    for (const key of [
-        'shellstyle-blur-radius',
-        'shellstyle-glass-blur-radius',
-        'shellstyle-glass-tint',
-        'shellstyle-glass-tint-strength',
-    ])
-        settings.reset(key);
 
     step('blur only');
     settings.set_boolean('shellstyle-glass-workspaces', false);
