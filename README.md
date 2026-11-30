@@ -3,42 +3,37 @@
 A GNOME Shell extension for a clean, efficient desktop that makes the best use of
 screen corners and screen space.
 
-> Status: the top bar, the Epictetus menu, the dock, hot corners and the
-> overview tweaks work. Every feature but the Epictetus menu is off by default.
+This is an **opinionated** project: While every setting can be toggled on and off,
+every feature is designed to work together to form a cohesive desktop intended for
+a specific work-flow. 
 
-- **Top bar** (done): hidden on the desktop so windows get the full height, and
-  shown in the overview, where the shrinking desktop uncovers it. Reveal it with
-  a three-finger swipe down (keep pulling to unroll a menu: the calendar, the
-  system menu, Applications or Places; swipe up to roll it back), `Super`+`Z`,
-  or by pushing the pointer against the top edge. It hides again after a few
-  seconds.
+> Status: Working
 
-- **Epictetus menu** (done): at the left of the top bar, a logo that opens the
-  overview (any image can replace it), an Applications menu (favourite apps,
-  Force Quit, System Monitor and the background apps) and a Places menu
-  (bookmarks and removable devices with an eject button). Applications can
-  open the app grid instead, and Places the file manager.
+## Features
 
-- **Dock** (done): the apps open on the current workspace, centred at the
-  bottom of the screen on a transparent background, with a 2×2 grid of small
-  icons for each other workspace on its side (click to switch; the icons fly
-  between the grid and the dock). Always shown, autohidden, or dodging windows
-  (hidden while a window overlaps it); push the pointer against the bottom edge
-  to reveal a hidden dock. Always shown in the overview, in place of the
-  overview's dash. Icons of apps that demand attention bounce or wiggle (also
-  out of a hidden dock). With dynamic workspaces, a "+" at each end adds a
-  workspace. Optional tooltips, and workspace names (right-click a
-  workspace).
+- **Top bar**: hidden on the desktop so windows get the full height, and
+  shown in the overview. A downwards three-finger swipe reveals it, with an
+  aditional swipe to open a menu.  `Super`+`Z` or by pushing the pointer against
+  the top edge also works
 
-- **Overview tweaks** (done): open the overview at login, and when you switch
+- **Epictetus menu**: an Applications menu with shortcuts and a couple useful
+  features (such as force quit) and a Places menu where folders and ejectable
+  drives are added for that classic GNOME vibe. 
+
+- **Dock**: The dock is reinvented to allow easy navigation that respects your use
+- of multiple workspaces. It show both the apps on the current workspace and a hint
+- of what's on your other workspaces. 
+
+- **Overview tweaks**: open the overview at login, and when you switch
   to a workspace without windows. Each can be turned off.
 
-- **Hot corners** (done): an action for each corner of the screen, on a push
-  into the corner or a left, right or middle click: the app grid, the system
-  menu, switching workspace, moving a window or app to the next or previous
-  workspace. GNOME's own top-left hot corner stays as it is.
+- **Hot corners**: an action for each corner of the screen, to easily move your
+  windows around. Fully editable to fit your preferences.
 
-Supports GNOME Shell 50.
+## Look and feel
+
+The shell is rethopught to communicate the desktop better. Enable for a modern glass
+design or disable it to keep the default the GNOME look
 
 ## Install from source
 
@@ -50,10 +45,22 @@ make enable
 
 Preferences: `make prefs`, or the Extensions app.
 
-## Development
+## Compatibility
 
-See `CLAUDE.md` for the workflow and `docs/` for architecture and decisions.
-Dev tooling needs Node.js: run `npm install` once, then `make check`.
+Supports GNOME Shell 50. Will be added to GNOME Extensions soon.
+
+Compatibility with the following list of extensions is maintained as those are the
+ones I use. Notify me if there are issues with other extensions. I guarantee nothing
+but will try to help.
+
+### Compatible Shell Extensions
+
+- Caffeine
+- Clipboard indicator
+- Day Progress
+- GSConnect
+- Ubuntu AppIndicators
+- Ubuntu Tiling Assistant
 
 ## License
 
