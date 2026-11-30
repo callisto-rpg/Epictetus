@@ -401,7 +401,7 @@
       <description>Clicking the icon of the app whose window has focus minimizes that app’s windows on the current workspace.</description>
     </key>
     <key name="dock-follow-overview-theme" type="b">
-      <default>false</default>
+      <default>true</default>
       <summary>Follow the overview theme</summary>
       <description>The dock’s workspace and new workspace buttons, and its hovered app tiles, are glass, like the overview’s glass workspaces. Needs shell styling with shellstyle-glass-workspaces.</description>
     </key>
