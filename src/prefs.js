@@ -3,10 +3,11 @@
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
-import {buildGeneralPage} from './prefs/generalPage.js';
-import {buildTopBarPage} from './prefs/topBarPage.js';
 import {buildCornersPage} from './prefs/cornersPage.js';
 import {buildDockPage} from './prefs/dockPage.js';
+import {buildMainPage} from './prefs/mainPage.js';
+import {buildOverviewPage} from './prefs/overviewPage.js';
+import {buildTopBarPage} from './prefs/topBarPage.js';
 
 export default class EpictetusPreferences extends ExtensionPreferences {
     /**
@@ -17,9 +18,10 @@ export default class EpictetusPreferences extends ExtensionPreferences {
         // Keep the settings object alive as long as the window.
         window._settings = settings;
 
-        window.add(buildGeneralPage(this, settings));
+        window.add(buildMainPage(this, settings));
         window.add(buildTopBarPage(settings));
-        window.add(buildCornersPage(settings));
         window.add(buildDockPage(settings));
+        window.add(buildCornersPage(settings));
+        window.add(buildOverviewPage(settings));
     }
 }

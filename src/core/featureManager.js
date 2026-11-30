@@ -14,6 +14,7 @@ const FEATURES = Object.freeze([
     {name: 'topBar', key: 'topbar-enabled'},
     {name: 'corners', key: 'corners-enabled'},
     {name: 'dock', key: 'dock-enabled'},
+    {name: 'overview', key: 'overview-enabled'},
 ]);
 
 /**

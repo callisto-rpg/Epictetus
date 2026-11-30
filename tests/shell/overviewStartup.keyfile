@@ -1,0 +1,6 @@
+[org/gnome/shell]
+start-in-overview=false
+
+[org/gnome/shell/extensions/epictetus]
+overview-enabled=true
+debug-logging=true

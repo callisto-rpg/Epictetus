@@ -1,0 +1,421 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 callisto-rpg
+//
+// Automation script for gnome-shell-test-tool (run with `make test-shell`).
+
+import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import St from 'gi://St';
+
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
+
+const UUID = 'epictetus@callisto-rpg';
+
+export const METRICS = {};
+
+/**
+ * @param {boolean} condition
+ * @param {string} message
+ */
+function assert(condition, message) {
+    if (!condition) throw new Error(`Assertion failed: ${message}`);
+}
+
+/**
+ * @param {() => boolean} condition
+ * @param {string} what
+ * @param {number} [timeout] - ms
+ */
+async function waitFor(condition, what, timeout = 3000) {
+    const end = GLib.get_monotonic_time() + timeout * 1000;
+    while (!condition()) {
+        if (GLib.get_monotonic_time() > end)
+            throw new Error(`Timed out waiting for ${what}`);
+        await Scripting.sleep(20);
+    }
+}
+
+/** @param {string} msg */
+function step(msg) {
+    console.log(`EPICTETUS-TEST: ${msg}`);
+}
+
+const primary = () => Main.layoutManager.primaryMonitor;
+const workArea = () => Main.layoutManager.getWorkAreaForMonitor(primary().index);
+const dock = () =>
+    Main.layoutManager.uiGroup.get_children().find(c => c.name === 'epictetus-dock');
+/** @returns {Clutter.Actor[]} items not animating out */
+const items = () =>
+    dock()
+        ?.get_children()
+        .filter(c => !c.animatingOut && c.child?.app) ?? [];
+const isGrid = c => c.child?.has_style_class_name?.('epictetus-dock-workspace');
+/** @returns {Clutter.Actor[]} workspace grid items, left to right */
+const grids = () =>
+    dock()
+        ?.get_children()
+        .filter(c => !c.animatingOut && isGrid(c)) ?? [];
+/** @returns {Clutter.Actor[]} the [left, right] separators */
+const separators = () =>
+    dock()
+        ?.get_children()
+        .filter(c => c.has_style_class_name('epictetus-dock-separator')) ?? [];
+// What a grid shows (icons and "+").
+const gridContent = item => item.child.child.get_children();
+const isPlus = a => a.icon_name === 'list-add-symbolic';
+// Flying clones are icons parented straight to uiGroup.
+const isFlying = a => a instanceof St.Icon;
+const dockOrder = () =>
+    dock()
+        .get_children()
+        .filter(c => c.visible && !c.animatingOut)
+        .map(c => {
+            if (isGrid(c)) return 'G';
+            return c.child?.app ? 'A' : '|';
+        });
+const appNames = () => items().map(i => i.child.app.get_name());
+const workspace = n => global.workspace_manager.get_workspace_by_index(n);
+const testWindows = () =>
+    global
+        .get_window_actors()
+        .map(a => a.meta_window)
+        .filter(w => !w.is_skip_taskbar());
+
+/** @param {number} n */
+async function switchTo(n) {
+    workspace(n).activate(global.get_current_time());
+    await waitFor(
+        () => global.workspace_manager.get_active_workspace_index() === n,
+        `workspace ${n}`,
+    );
+}
+
+function assertDockGeometry() {
+    const actor = dock();
+    const m = primary();
+    const [x, y] = actor.get_transformed_position();
+    const [w, h] = actor.get_transformed_size();
+    assert(
+        Math.abs(x + w / 2 - (m.x + m.width / 2)) <= 1,
+        `dock centred (x=${x}, w=${w})`,
+    );
+    assert(y + h === m.y + m.height, `dock at the bottom (y=${y}, h=${h})`);
+    const bg = actor.get_theme_node().get_background_color();
+    assert(bg.alpha === 0, `dock background transparent (alpha ${bg.alpha})`);
+}
+
+const shown = () =>
+    dock()?.translation_y === 0 && !dock().get_transition('translation-y');
+const hidden = () =>
+    dock()?.translation_y === dock().height && !dock().get_transition('translation-y');
+
+/** @param {string} mode */
+function assertNoStrut(mode) {
+    assert(
+        workArea().y + workArea().height === primary().y + primary().height,
+        `${mode}: no bottom strut`,
+    );
+}
+
+const seat = () => Clutter.get_default_backend().get_default_seat();
+let pointer = null;
+const t = () => GLib.get_monotonic_time();
+
+/** Push the pointer down against the bottom edge until the dock shows. */
+async function pushBottom() {
+    const m = primary();
+    pointer.notify_absolute_motion(t(), m.x + m.width / 2, m.y + m.height - 200);
+    await Scripting.waitLeisure();
+    for (let i = 0; i < 40 && !shown(); i++) {
+        pointer.notify_relative_motion(t(), 0, 40);
+        await Scripting.sleep(10);
+    }
+}
+
+async function assertGone(context) {
+    await waitFor(() => !dock(), `${context}: dock removed`);
+    await waitFor(
+        () => workArea().y + workArea().height === primary().y + primary().height,
+        `${context}: bottom strut removed`,
+    );
+}
+
+export async function run() {
+    await Scripting.waitLeisure();
+    const ext = Main.extensionManager.lookup(UUID);
+    assert(ext?.state === 1, `extension active (state ${ext?.state})`);
+    const settings = ext.stateObj.getSettings();
+    settings.set_boolean('debug-logging', true);
+    // Two fixed workspaces, so moving the only window doesn't remove one.
+    const mutter = new Gio.Settings({schema_id: 'org.gnome.mutter'});
+    mutter.set_boolean('dynamic-workspaces', false);
+    new Gio.Settings({schema_id: 'org.gnome.desktop.wm.preferences'}).set_int(
+        'num-workspaces',
+        2,
+    );
+    await waitFor(() => global.workspace_manager.n_workspaces === 2, 'two workspaces');
+    pointer = seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+    if (Main.overview.visible) {
+        Main.overview.hide();
+        await waitFor(() => !Main.overview.visible, 'overview hidden');
+    }
+
+    step('feature off: no dock');
+    assert(!dock(), 'no dock while off');
+
+    step('feature on (dodge by default): empty dock shown, no strut');
+    settings.set_boolean('dock-enabled', true);
+    await waitFor(() => dock(), 'dock created');
+    assert(settings.get_string('dock-visibility') === 'dodge', 'dodge is the default');
+    assert(items().length === 0, `no apps yet (${appNames()})`);
+    await waitFor(() => dock().height > 0, 'empty dock has its height');
+    const emptyHeight = dock().height;
+    await waitFor(shown, 'empty dock shown');
+    assertNoStrut('dodge');
+
+    step('always: bottom centre, transparent, reserves its space');
+    settings.set_string('dock-visibility', 'always');
+    await waitFor(
+        () => workArea().y + workArea().height < primary().y + primary().height,
+        'strut added',
+    );
+    assertDockGeometry();
+
+    step('a window on this workspace adds its app');
+    await Scripting.createTestWindow({});
+    await Scripting.waitTestWindows();
+    await waitFor(() => items().length === 1, 'one app in the dock');
+    await waitFor(() => dock().width > 0 && items()[0].scale_x === 1, 'item shown');
+    assertDockGeometry();
+    assert(
+        dock().height === emptyHeight,
+        `same height with and without apps (${dock().height}, ${emptyHeight})`,
+    );
+    const bottom = workArea().y + workArea().height;
+    assert(
+        bottom === primary().y + primary().height - dock().height,
+        `work area stops above the dock (${bottom})`,
+    );
+
+    step('another workspace shows only its own apps');
+    const [window] = testWindows();
+    assert(window, 'test window found');
+    await switchTo(1);
+    await waitFor(() => items().length === 0, 'empty dock on workspace 2');
+    await switchTo(0);
+    await waitFor(() => items().length === 1, 'app back on workspace 1');
+
+    step('moving the window away removes the app');
+    window.change_workspace_by_index(1, false);
+    await waitFor(() => items().length === 0, 'app gone from workspace 1');
+    await switchTo(1);
+    await waitFor(() => items().length === 1, 'app shown on workspace 2');
+    window.change_workspace_by_index(0, false);
+    await switchTo(0);
+    await waitFor(() => items().length === 1, 'app back with its window');
+
+    step('clicking the icon activates the window');
+    window.minimize();
+    await waitFor(() => window.minimized, 'window minimized');
+    await waitFor(() => items()[0].scale_x === 1, 'item fully shown');
+    await Scripting.waitLeisure();
+    const [ix, iy] = items()[0].get_transformed_position();
+    pointer.notify_absolute_motion(t(), ix + 20, iy + 20);
+    await Scripting.sleep(50);
+    pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
+    pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
+    await waitFor(() => !window.minimized && window.has_focus(), 'window activated');
+    pointer.notify_absolute_motion(t(), primary().x + 100, primary().y + 300);
+
+    step('overview: dock stays, replaces the hidden overview dash');
+    const dash = Main.overview.dash;
+    assert(!dash.visible, 'overview dash hidden');
+    assert(
+        dash.get_preferred_height(-1)[1] === dock().height,
+        'overview keeps the dock height for its dash slot',
+    );
+    Main.overview.show();
+    await waitFor(() => Main.overview.visible, 'overview shown');
+    await Scripting.waitLeisure();
+    assert(dock().visible && shown(), 'dock shown in the overview');
+    Main.overview.hide();
+    await waitFor(() => !Main.overview.visible && shown(), 'dock still there');
+
+    step('dodge: hides under a window, shows when the space is free');
+    settings.set_string('dock-visibility', 'dodge');
+    await waitFor(
+        () => workArea().y + workArea().height === primary().y + primary().height,
+        'strut removed',
+    );
+    const m = primary();
+    const wx = window.get_frame_rect().x;
+    window.move_frame(true, wx, m.y + m.height - 300);
+    await waitFor(hidden, 'dock hidden by the window');
+    window.move_frame(true, wx, m.y + 50);
+    await waitFor(shown, 'dock back when the window moves away');
+    window.move_frame(true, wx, m.y + m.height - 300);
+    await waitFor(hidden, 'hidden again');
+
+    step('overview shows a dodged dock');
+    Main.overview.show();
+    await waitFor(() => Main.overview.visible && shown(), 'shown in the overview');
+    Main.overview.hide();
+    await waitFor(() => !Main.overview.visible && hidden(), 'hidden after the overview');
+
+    step('pressure on the bottom edge reveals; stays while hovered');
+    await pushBottom();
+    await waitFor(shown, 'revealed by pressure');
+    const [dx, dy] = items()[0].get_transformed_position();
+    pointer.notify_absolute_motion(t(), dx + 20, dy + 20);
+    await Scripting.sleep(1500);
+    assert(shown(), 'stays while the pointer is on the dock');
+    pointer.notify_absolute_motion(t(), m.x + 100, m.y + 300);
+    await waitFor(hidden, 'hidden after the pointer leaves', 3000);
+
+    step('autohide: hidden even with free space, revealed by pressure');
+    window.move_frame(true, wx, m.y + 50);
+    settings.set_string('dock-visibility', 'autohide');
+    await Scripting.sleep(300);
+    assert(hidden(), 'autohide dock hidden');
+    assertNoStrut('autohide');
+    await pushBottom();
+    await waitFor(shown, 'revealed by pressure');
+    pointer.notify_absolute_motion(t(), m.x + 100, m.y + 300);
+    await waitFor(hidden, 'hidden after the delay', 3000);
+
+    step('attention, hidden dock: the icon bounces out of the edge');
+    const icon = () => items()[0].child;
+    window.minimize();
+    window.set_demands_attention();
+    await waitFor(() => icon().translation_y < -dock().height, 'icon pops out', 3000);
+    assert(hidden(), 'dock itself stays hidden');
+
+    step('attention, shown dock: the icon wiggles');
+    settings.set_string('dock-attention-revealed', 'wiggle');
+    settings.set_string('dock-visibility', 'always');
+    await waitFor(shown, 'dock shown');
+    await waitFor(() => Math.abs(icon().rotation_angle_z) > 2, 'icon wiggles', 3000);
+
+    step('focusing the window stops the animation');
+    window.activate(global.get_current_time());
+    await waitFor(() => !window.demands_attention, 'attention cleared');
+    await waitFor(
+        () => icon().rotation_angle_z === 0 && icon().translation_y === 0,
+        'icon at rest',
+    );
+
+    step('other workspaces: a grid each, beside separators');
+    await waitFor(() => grids().length === 1, 'one grid (workspace 2)');
+    assert(dockOrder().join('') === 'A|G', `order on workspace 1: ${dockOrder()}`);
+    assert(!separators()[0].visible && separators()[1].visible, 'right separator only');
+    let content = gridContent(grids()[0]);
+    assert(content.length === 1 && isPlus(content[0]), 'empty workspace is a "+"');
+
+    window.change_workspace_by_index(1, false);
+    await waitFor(
+        () => items().length === 0 && gridContent(grids()[0]).length === 1,
+        'window moved',
+    );
+    content = gridContent(grids()[0]);
+    assert(!isPlus(content[0]), 'grid shows the app icon');
+    assert(
+        dockOrder().join('') === '|G',
+        `order with an empty workspace: ${dockOrder()}`,
+    );
+
+    step('clicking a grid switches workspace; icons fly');
+    await Scripting.waitLeisure();
+    const [gx, gy] = grids()[0].get_transformed_position();
+    pointer.notify_absolute_motion(t(), gx + 15, gy + 15);
+    await Scripting.sleep(50);
+    let sawFlight = false;
+    const switchId = global.workspace_manager.connect('active-workspace-changed', () => {
+        sawFlight = items()[0]?.child.icon.icon.opacity === 0;
+    });
+    pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
+    pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
+    await waitFor(
+        () => global.workspace_manager.get_active_workspace_index() === 1,
+        'switched to workspace 2',
+    );
+    global.workspace_manager.disconnect(switchId);
+    assert(sawFlight, 'the expanded icon waits for its flying clone');
+    await waitFor(
+        () => items().length === 1 && items()[0].child.icon.icon.opacity === 255,
+        'icon landed',
+    );
+    await waitFor(() => grids().length === 1, 'grid for workspace 1');
+    assert(dockOrder().join('') === 'G|A', `order on workspace 2: ${dockOrder()}`);
+    assert(separators()[0].visible && !separators()[1].visible, 'left separator only');
+    pointer.notify_absolute_motion(t(), primary().x + 100, primary().y + 300);
+
+    step('more than four apps: three icons and a "+"');
+    for (let i = 0; i < 4; i++) await Scripting.createTestWindow({});
+    await Scripting.waitTestWindows();
+    await waitFor(() => testWindows().length === 5, 'five windows');
+    await Scripting.waitLeisure();
+    const appCount = items().length;
+    await switchTo(0);
+    await waitFor(() => grids().length === 1, 'grid for workspace 2');
+    content = gridContent(grids()[0]);
+    if (appCount > 4) {
+        assert(
+            content.length === 4 &&
+                isPlus(content[3]) &&
+                !content.slice(0, 3).some(isPlus),
+            `3 icons and a "+" (${content.map(a => a.icon_name)})`,
+        );
+    } else {
+        assert(content.length === appCount, `${appCount} icons, no "+"`);
+    }
+    await waitFor(
+        () => !Main.layoutManager.uiGroup.get_children().some(isFlying),
+        'landed',
+    );
+
+    step('closing the windows removes the apps');
+    await Scripting.destroyTestWindows();
+    await waitFor(() => testWindows().length === 0, 'windows closed');
+    await waitFor(() => items().length === 0, 'dock empty');
+    await waitFor(
+        () =>
+            !dock()
+                .get_children()
+                .some(c => c.child?.app),
+        'items destroyed',
+    );
+    await waitFor(() => isPlus(gridContent(grids()[0])[0]), 'grid back to "+"');
+
+    step('toggle the feature on and off repeatedly');
+    for (let i = 0; i < 5; i++) {
+        settings.set_boolean('dock-enabled', false);
+        settings.set_boolean('dock-enabled', true);
+    }
+    await waitFor(() => dock(), 'dock after toggling');
+    assert(
+        Main.layoutManager.uiGroup.get_children().filter(c => c.name === 'epictetus-dock')
+            .length === 1,
+        'exactly one dock',
+    );
+    settings.set_boolean('dock-enabled', false);
+    await assertGone('feature off');
+
+    step('disable / enable the whole extension');
+    settings.set_boolean('dock-enabled', true);
+    await waitFor(() => dock(), 'dock on');
+    for (let i = 0; i < 3; i++) {
+        Main.extensionManager.disableExtension(UUID);
+        await assertGone(`extension disabled (${i})`);
+        assert(Main.overview.dash.visible, 'overview dash restored');
+        Main.extensionManager.enableExtension(UUID);
+        await waitFor(() => dock(), `dock back (${i})`);
+    }
+    settings.set_boolean('dock-enabled', false);
+    await assertGone('final');
+    for (const key of ['dock-visibility', 'dock-attention-revealed', 'debug-logging'])
+        settings.reset(key);
+
+    step('ALL PASSED');
+}

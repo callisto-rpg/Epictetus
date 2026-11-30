@@ -1,0 +1,352 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 callisto-rpg
+//
+// Automation script for gnome-shell-test-tool (run with `make test-shell`).
+// Runs inside a headless GNOME Shell with the packed extension installed.
+// Any thrown error fails the run.
+
+import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
+import Graphene from 'gi://Graphene';
+
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
+
+const UUID = 'epictetus@callisto-rpg';
+
+export const METRICS = {};
+
+/**
+ * @param {boolean} condition
+ * @param {string} message
+ */
+function assert(condition, message) {
+    if (!condition) throw new Error(`Assertion failed: ${message}`);
+}
+
+/**
+ * Wait until `condition()` is true, polling every frame-ish.
+ *
+ * @param {() => boolean} condition
+ * @param {string} what
+ * @param {number} [timeout] - ms
+ */
+async function waitFor(condition, what, timeout = 3000) {
+    const end = GLib.get_monotonic_time() + timeout * 1000;
+    while (!condition()) {
+        if (GLib.get_monotonic_time() > end)
+            throw new Error(`Timed out waiting for ${what}`);
+        await Scripting.sleep(20);
+    }
+}
+
+/** @param {string} msg */
+function step(msg) {
+    console.log(`EPICTETUS-TEST: ${msg}`);
+}
+
+const box = () => Main.layoutManager.panelBox;
+const primary = () => Main.layoutManager.primaryMonitor;
+const hidden = () => box().translation_y === -box().height && box().height > 0;
+const shown = () => box().translation_y === 0;
+const peek = () => Main.panel.has_style_class_name('epictetus-topbar-peek');
+const workArea = () => Main.layoutManager.getWorkAreaForMonitor(primary().index);
+const quickSettings = () => Main.panel.statusArea.quickSettings.menu;
+
+/** @returns {number} microseconds, as virtual devices expect */
+const now = () => GLib.get_monotonic_time();
+
+function keyboard() {
+    const seat = Clutter.get_default_backend().get_default_seat();
+    return seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+}
+
+function pointer() {
+    const seat = Clutter.get_default_backend().get_default_seat();
+    return seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+}
+
+/**
+ * @param {Clutter.VirtualInputDevice} kbd
+ * @param {number[]} keyvals - pressed in order, released in reverse
+ */
+async function pressKeys(kbd, keyvals) {
+    for (const k of keyvals) kbd.notify_keyval(now(), k, Clutter.KeyState.PRESSED);
+    for (const k of [...keyvals].reverse())
+        kbd.notify_keyval(now(), k, Clutter.KeyState.RELEASED);
+    await Scripting.waitLeisure();
+}
+
+async function assertDesktopRestored(context) {
+    await waitFor(
+        () => workArea().y === primary().y + box().height,
+        `${context}: strut restored`,
+    );
+    assert(shown(), `${context}: panel back in place`);
+    assert(!box().has_clip, `${context}: no clip`);
+    assert(
+        !Main.panel.has_style_class_name('epictetus-topbar'),
+        `${context}: no style class`,
+    );
+    assert(!peek(), `${context}: no peek class`);
+    assert(
+        !Main.overview._overview.controls._searchEntryBin.get_style(),
+        `${context}: search entry style restored`,
+    );
+}
+
+/**
+ * Fake touchpad swipe events for the feature's gesture.
+ *
+ * @param {number} phase
+ * @param {number} dy
+ * @returns {object}
+ */
+function swipeEvent(phase, dy) {
+    return {
+        type: () => Clutter.EventType.TOUCHPAD_SWIPE,
+        get_gesture_phase: () => phase,
+        get_touchpad_gesture_finger_count: () => 3,
+        get_gesture_motion_delta_unaccelerated: () => [0, dy],
+    };
+}
+
+/**
+ * @param {object} gesture - the feature's SwipeDownGesture
+ * @param {number[]} moves - dy per update (natural scrolling: positive is down)
+ * @param {boolean} [release]
+ */
+function swipe(gesture, moves, release = true) {
+    const {BEGIN, UPDATE, END} = Clutter.TouchpadGesturePhase;
+    gesture.handleEvent(swipeEvent(BEGIN, 0));
+    for (const dy of moves) gesture.handleEvent(swipeEvent(UPDATE, dy));
+    if (release) gesture.handleEvent(swipeEvent(END, 0));
+}
+
+export async function run() {
+    await Scripting.waitLeisure();
+    const ext = Main.extensionManager.lookup(UUID);
+    assert(ext?.state === 1, `extension active (state ${ext?.state})`);
+    const settings = ext.stateObj.getSettings();
+    settings.set_boolean('debug-logging', true);
+    settings.set_double('topbar-hide-delay', 0.5);
+
+    step('feature off: nothing changed');
+    assert(shown(), 'panel shown with feature off');
+    assert(workArea().y === primary().y + box().height, 'strut present with feature off');
+
+    step('feature on: panel hidden, full-height work area');
+    settings.set_boolean('topbar-enabled', true);
+    await waitFor(hidden, 'panel hidden');
+    assert(Main.panel.has_style_class_name('epictetus-topbar'), 'style class added');
+    assert(!peek(), 'no peek class while hidden');
+    await waitFor(() => workArea().y === primary().y, 'strut removed');
+    assert(workArea().height === primary().height, 'work area is full height');
+
+    step('maximized window gets the full height');
+    await Scripting.createTestWindow({maximized: true});
+    await Scripting.waitTestWindows();
+    const maximized = () =>
+        global
+            .get_window_actors()
+            .map(a => a.meta_window)
+            .find(w => w.is_maximized() && w.get_frame_rect().height > 0);
+    await waitFor(() => maximized(), 'maximized test window');
+    const rect = maximized().get_frame_rect();
+    assert(rect.y === primary().y, `maximized window at the top (y=${rect.y})`);
+    assert(
+        rect.height === primary().height,
+        `maximized window full height (${rect.height})`,
+    );
+
+    step('shortcut Super+Z reveals, then auto-hides');
+    // Park the pointer away from the panel: a hovered panel stays shown.
+    const ptr = pointer();
+    const {x, y, width} = primary();
+    ptr.notify_absolute_motion(now(), x + width / 2, y + 400);
+    const kbd = keyboard();
+    await pressKeys(kbd, [Clutter.KEY_Super_L, Clutter.KEY_z]);
+    await waitFor(() => shown() && peek(), 'panel revealed by shortcut');
+    await waitFor(hidden, 'panel hidden after the delay', 3000);
+    await waitFor(() => !peek(), 'peek class removed');
+
+    step('shortcut toggles');
+    await pressKeys(kbd, [Clutter.KEY_Super_L, Clutter.KEY_z]);
+    await waitFor(shown, 'revealed');
+    await pressKeys(kbd, [Clutter.KEY_Super_L, Clutter.KEY_z]);
+    await waitFor(hidden, 'hidden again by second press', 1000);
+
+    step('shortcut off: no reveal');
+    settings.set_boolean('topbar-shortcut-enabled', false);
+    await Scripting.waitLeisure();
+    await pressKeys(kbd, [Clutter.KEY_Super_L, Clutter.KEY_z]);
+    await Scripting.sleep(400);
+    assert(hidden(), 'disabled shortcut does nothing');
+    settings.set_boolean('topbar-shortcut-enabled', true);
+
+    step('pressure at the top edge reveals; stays while hovered');
+    ptr.notify_absolute_motion(now(), x + width / 2, y + 300);
+    await Scripting.waitLeisure();
+    for (let i = 0; i < 40 && !shown(); i++) {
+        ptr.notify_relative_motion(now(), 0, -40);
+        await Scripting.sleep(10);
+    }
+    await waitFor(shown, 'revealed by pressure');
+    await Scripting.sleep(900);
+    assert(shown(), 'stays while the pointer is on the panel');
+    ptr.notify_absolute_motion(now(), x + width / 2, y + 400);
+    await waitFor(hidden, 'hidden after the pointer leaves', 3000);
+
+    step('Super+S on a hidden panel reveals it, then opens Quick Settings');
+    Main.panel.toggleQuickSettings();
+    await waitFor(() => quickSettings().isOpen, 'quick settings open');
+    assert(shown(), 'panel shown under the menu');
+    await Scripting.sleep(900);
+    assert(shown(), 'panel stays while the menu is open');
+    Main.panel.closeQuickSettings();
+    await waitFor(hidden, 'hidden after the menu closes', 3000);
+
+    step('overview: uncovered by the shrinking workspace, transparent');
+    const clips = [];
+    const display = Main.overview._overview.controls._workspacesDisplay;
+    const clipId = display.connect('notify::allocation', () => {
+        if (box().has_clip) clips.push(box().get_clip()[3]);
+    });
+    Main.overview.show();
+    await waitFor(
+        () => Main.overview.visible && !Main.overview.animationInProgress,
+        'overview shown',
+    );
+    display.disconnect(clipId);
+    assert(shown() && !box().has_clip, 'panel fully shown in the overview');
+    assert(!peek(), 'no black background in the overview');
+    const partial = clips.filter(h => h > 0 && h < box().height);
+    assert(
+        partial.length > 0,
+        `panel uncovered progressively (clips: ${clips.join(',')})`,
+    );
+    const [, entryY] =
+        Main.overview._overview.controls._searchEntry.get_transformed_position();
+    assert(
+        entryY >= primary().y + box().height,
+        `search entry below the panel (y=${entryY})`,
+    );
+    Main.overview.hide();
+    await waitFor(() => !Main.overview.visible, 'overview hidden');
+    await waitFor(hidden, 'panel hidden after the overview');
+    assert(!box().has_clip, 'clip removed after the overview');
+
+    step('swipe gesture (fake touchpad events into a private feature instance)');
+    settings.set_boolean('topbar-enabled', false);
+    await waitFor(shown, 'feature off');
+    await assertDesktopRestored('feature toggled off');
+    const {default: TopBarFeature} = await import(
+        `file://${ext.path}/features/topBar/index.js`
+    );
+    const logger = {debug: () => {}, warn: console.warn, error: console.error};
+    let feature = new TopBarFeature({name: 'topBarTest', settings, logger});
+    feature.enable();
+    await waitFor(hidden, 'test feature hid the panel');
+    const gesture = feature._gesture;
+
+    swipe(gesture, [10, 40], false);
+    const midway = box().translation_y;
+    assert(
+        midway > -box().height && midway < 0,
+        `panel follows the finger (y=${midway})`,
+    );
+    swipe(gesture, [], true);
+    await waitFor(hidden, 'short swipe released: hidden');
+
+    swipe(gesture, [10, 160]);
+    await waitFor(() => shown() && peek(), 'past halfway: revealed');
+    await waitFor(hidden, 'swipe reveal auto-hides', 3000);
+
+    swipe(gesture, [10, 300, -400]);
+    await waitFor(hidden, 'down then back up: hidden');
+
+    // Quick Settings unrolls past 1.2 reveals; fully unrolled at 2.5.
+    const menu = quickSettings();
+    const rolls = () =>
+        Main.uiGroup
+            .get_children()
+            .filter(c => c.has_style_class_name?.('epictetus-menu-roll'));
+    /** @returns {number} visible part of the menu content, 0 to 1 */
+    const unrolled = () => {
+        const [, clipY, , clipHeight] = menu.actor.get_clip();
+        const {y: top} = menu.box.apply_relative_transform_to_point(
+            menu.actor,
+            new Graphene.Point3D(),
+        );
+        return (clipY + clipHeight - top) / menu.box.height;
+    };
+
+    swipe(gesture, [10, 300, 140], false);
+    await waitFor(() => menu.isOpen, 'pulling past the bar opens the menu');
+    await Scripting.waitLeisure();
+    assert(menu.actor.has_clip, 'menu clipped while unrolling');
+    const partly = unrolled();
+    assert(partly > 0.1 && partly < 0.4, `menu partly unrolled (${partly})`);
+    assert(rolls().length === 1 && rolls()[0].visible, 'paper roll on the edge');
+    swipe(gesture, [], true);
+    await waitFor(() => !menu.isOpen, 'released early: rolled back up and closed');
+    assert(!menu.actor.has_clip, 'clip removed after rolling up');
+    assert(rolls().length === 0, 'roll removed after rolling up');
+    await waitFor(hidden, 'bar auto-hides after the closed menu', 3000);
+
+    swipe(gesture, [10, 300, 300, 300]);
+    await waitFor(
+        () => menu.isOpen && !menu.actor.has_clip,
+        'a long pull unrolls Quick Settings',
+    );
+    assert(rolls().length === 0, 'roll removed once unrolled');
+    assert(shown(), 'bar shown under the menu');
+    Main.panel.closeQuickSettings();
+    await waitFor(hidden, 'hidden after Quick Settings closes', 3000);
+
+    swipe(gesture, [10, 300, 200], false);
+    await waitFor(() => menu.isOpen, 'menu unrolling before the feature goes');
+
+    feature.destroy();
+    assert(!menu.actor.has_clip && rolls().length === 0, 'destroy drops the unroll');
+    Main.panel.closeQuickSettings();
+    await waitFor(() => !menu.isOpen, 'menu closed');
+    feature = new TopBarFeature({name: 'topBarTest', settings, logger});
+    feature.enable();
+    await waitFor(hidden, 'test feature hid the panel again');
+
+    settings.set_boolean('topbar-gesture-enabled', false);
+    swipe(feature._gesture, [10, 300]);
+    await Scripting.sleep(300);
+    assert(hidden(), 'gesture off: swipe ignored');
+    settings.set_boolean('topbar-gesture-enabled', true);
+
+    feature.destroy();
+    await assertDesktopRestored('test feature destroyed');
+
+    step('toggle the feature on and off repeatedly');
+    for (let i = 0; i < 5; i++) {
+        settings.set_boolean('topbar-enabled', true);
+        await Scripting.sleep(i % 2 ? 0 : 50);
+        settings.set_boolean('topbar-enabled', false);
+    }
+    settings.set_boolean('topbar-enabled', true);
+    await waitFor(hidden, 'hidden after the toggle storm');
+
+    step('disable / enable the whole extension');
+    for (let i = 0; i < 3; i++) {
+        Main.extensionManager.disableExtension(UUID);
+        await waitFor(shown, 'extension disabled: panel back');
+        await assertDesktopRestored(`extension disabled (${i})`);
+        assert(!Main.wm._allowedKeybindings['topbar-shortcut'], 'keybinding removed');
+        Main.extensionManager.enableExtension(UUID);
+        await waitFor(hidden, 'extension enabled: hidden');
+    }
+
+    settings.set_boolean('topbar-enabled', false);
+    await waitFor(shown, 'final: feature off');
+    await assertDesktopRestored('final');
+    step('ALL PASSED');
+}
+
+export function finish() {}

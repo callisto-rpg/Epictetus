@@ -11,34 +11,349 @@
       <description>Write diagnostic messages to the system journal.</description>
     </key>
 
-    <!--
-      Top bar
-      Feature-specific keys (peek gesture, overview behaviour, …) are added
-      by the v1 top bar task.
-    -->
+    <!-- Top bar -->
     <key name="topbar-enabled" type="b">
       <default>false</default>
       <summary>Enable the top bar feature</summary>
+      <description>Hide the top bar on the desktop and show it in the overview.</description>
+    </key>
+    <key name="topbar-gesture-enabled" type="b">
+      <default>true</default>
+      <summary>Reveal with a three-finger swipe down</summary>
+    </key>
+    <key name="topbar-shortcut-enabled" type="b">
+      <default>true</default>
+      <summary>Reveal with a keyboard shortcut</summary>
+    </key>
+    <key name="topbar-shortcut" type="as">
+      <default><![CDATA[['<Super>z']]]></default>
+      <summary>Keyboard shortcut that shows or hides the top bar</summary>
+    </key>
+    <key name="topbar-pressure-enabled" type="b">
+      <default>true</default>
+      <summary>Reveal by pushing the pointer against the top edge</summary>
+    </key>
+    <key name="topbar-pressure-threshold" type="i">
+      <range min="20" max="500"/>
+      <default>100</default>
+      <summary>Pointer pressure needed at the top edge, in pixels</summary>
+    </key>
+    <key name="topbar-hide-delay" type="d">
+      <range min="0.5" max="30"/>
+      <default>3</default>
+      <summary>Seconds the revealed top bar stays before hiding</summary>
     </key>
 
     <!--
-      Corners
-      Feature-specific keys (per-corner actions for touch, pressure and
-      left/middle/right click) are added by the v1 corners task.
+      Corners: one action per corner and trigger. Pushing into the top-left
+      corner is GNOME's own hot corner, so it has no key.
     -->
     <key name="corners-enabled" type="b">
       <default>false</default>
-      <summary>Enable the corners feature</summary>
+      <summary>Enable the hot corners feature</summary>
+    </key>
+    <key name="corners-top-left-left-click" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="overview"/>
+        <choice value="app-grid"/>
+        <choice value="system-menu"/>
+        <choice value="workspace-prev"/>
+        <choice value="workspace-next"/>
+        <choice value="window-workspace-prev"/>
+        <choice value="window-workspace-next"/>
+        <choice value="app-workspace-prev"/>
+        <choice value="app-workspace-next"/>
+      </choices>
+      <default>'app-grid'</default>
+      <summary>Left click in the top left corner</summary>
+    </key>
+    <key name="corners-top-left-middle-click" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="overview"/>
+        <choice value="app-grid"/>
+        <choice value="system-menu"/>
+        <choice value="workspace-prev"/>
+        <choice value="workspace-next"/>
+        <choice value="window-workspace-prev"/>
+        <choice value="window-workspace-next"/>
+        <choice value="app-workspace-prev"/>
+        <choice value="app-workspace-next"/>
+      </choices>
+      <default>'app-grid'</default>
+      <summary>Middle click in the top left corner</summary>
+    </key>
+    <key name="corners-top-left-right-click" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="overview"/>
+        <choice value="app-grid"/>
+        <choice value="system-menu"/>
+        <choice value="workspace-prev"/>
+        <choice value="workspace-next"/>
+        <choice value="window-workspace-prev"/>
+        <choice value="window-workspace-next"/>
+        <choice value="app-workspace-prev"/>
+        <choice value="app-workspace-next"/>
+      </choices>
+      <default>'app-grid'</default>
+      <summary>Right click in the top left corner</summary>
+    </key>
+    <key name="corners-top-right-push" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="overview"/>
+        <choice value="app-grid"/>
+        <choice value="system-menu"/>
+        <choice value="workspace-prev"/>
+        <choice value="workspace-next"/>
+        <choice value="window-workspace-prev"/>
+        <choice value="window-workspace-next"/>
+        <choice value="app-workspace-prev"/>
+        <choice value="app-workspace-next"/>
+      </choices>
+      <default>'none'</default>
+      <summary>Pushing the pointer into the top right corner</summary>
+    </key>
+    <key name="corners-top-right-left-click" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="overview"/>
+        <choice value="app-grid"/>
+        <choice value="system-menu"/>
+        <choice value="workspace-prev"/>
+        <choice value="workspace-next"/>
+        <choice value="window-workspace-prev"/>
+        <choice value="window-workspace-next"/>
+        <choice value="app-workspace-prev"/>
+        <choice value="app-workspace-next"/>
+      </choices>
+      <default>'system-menu'</default>
+      <summary>Left click in the top right corner</summary>
+    </key>
+    <key name="corners-top-right-middle-click" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="overview"/>
+        <choice value="app-grid"/>
+        <choice value="system-menu"/>
+        <choice value="workspace-prev"/>
+        <choice value="workspace-next"/>
+        <choice value="window-workspace-prev"/>
+        <choice value="window-workspace-next"/>
+        <choice value="app-workspace-prev"/>
+        <choice value="app-workspace-next"/>
+      </choices>
+      <default>'system-menu'</default>
+      <summary>Middle click in the top right corner</summary>
+    </key>
+    <key name="corners-top-right-right-click" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="overview"/>
+        <choice value="app-grid"/>
+        <choice value="system-menu"/>
+        <choice value="workspace-prev"/>
+        <choice value="workspace-next"/>
+        <choice value="window-workspace-prev"/>
+        <choice value="window-workspace-next"/>
+        <choice value="app-workspace-prev"/>
+        <choice value="app-workspace-next"/>
+      </choices>
+      <default>'system-menu'</default>
+      <summary>Right click in the top right corner</summary>
+    </key>
+    <key name="corners-bottom-left-push" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="overview"/>
+        <choice value="app-grid"/>
+        <choice value="system-menu"/>
+        <choice value="workspace-prev"/>
+        <choice value="workspace-next"/>
+        <choice value="window-workspace-prev"/>
+        <choice value="window-workspace-next"/>
+        <choice value="app-workspace-prev"/>
+        <choice value="app-workspace-next"/>
+      </choices>
+      <default>'none'</default>
+      <summary>Pushing the pointer into the bottom left corner</summary>
+    </key>
+    <key name="corners-bottom-left-left-click" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="overview"/>
+        <choice value="app-grid"/>
+        <choice value="system-menu"/>
+        <choice value="workspace-prev"/>
+        <choice value="workspace-next"/>
+        <choice value="window-workspace-prev"/>
+        <choice value="window-workspace-next"/>
+        <choice value="app-workspace-prev"/>
+        <choice value="app-workspace-next"/>
+      </choices>
+      <default>'workspace-prev'</default>
+      <summary>Left click in the bottom left corner</summary>
+    </key>
+    <key name="corners-bottom-left-middle-click" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="overview"/>
+        <choice value="app-grid"/>
+        <choice value="system-menu"/>
+        <choice value="workspace-prev"/>
+        <choice value="workspace-next"/>
+        <choice value="window-workspace-prev"/>
+        <choice value="window-workspace-next"/>
+        <choice value="app-workspace-prev"/>
+        <choice value="app-workspace-next"/>
+      </choices>
+      <default>'app-workspace-prev'</default>
+      <summary>Middle click in the bottom left corner</summary>
+    </key>
+    <key name="corners-bottom-left-right-click" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="overview"/>
+        <choice value="app-grid"/>
+        <choice value="system-menu"/>
+        <choice value="workspace-prev"/>
+        <choice value="workspace-next"/>
+        <choice value="window-workspace-prev"/>
+        <choice value="window-workspace-next"/>
+        <choice value="app-workspace-prev"/>
+        <choice value="app-workspace-next"/>
+      </choices>
+      <default>'window-workspace-prev'</default>
+      <summary>Right click in the bottom left corner</summary>
+    </key>
+    <key name="corners-bottom-right-push" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="overview"/>
+        <choice value="app-grid"/>
+        <choice value="system-menu"/>
+        <choice value="workspace-prev"/>
+        <choice value="workspace-next"/>
+        <choice value="window-workspace-prev"/>
+        <choice value="window-workspace-next"/>
+        <choice value="app-workspace-prev"/>
+        <choice value="app-workspace-next"/>
+      </choices>
+      <default>'none'</default>
+      <summary>Pushing the pointer into the bottom right corner</summary>
+    </key>
+    <key name="corners-bottom-right-left-click" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="overview"/>
+        <choice value="app-grid"/>
+        <choice value="system-menu"/>
+        <choice value="workspace-prev"/>
+        <choice value="workspace-next"/>
+        <choice value="window-workspace-prev"/>
+        <choice value="window-workspace-next"/>
+        <choice value="app-workspace-prev"/>
+        <choice value="app-workspace-next"/>
+      </choices>
+      <default>'workspace-next'</default>
+      <summary>Left click in the bottom right corner</summary>
+    </key>
+    <key name="corners-bottom-right-middle-click" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="overview"/>
+        <choice value="app-grid"/>
+        <choice value="system-menu"/>
+        <choice value="workspace-prev"/>
+        <choice value="workspace-next"/>
+        <choice value="window-workspace-prev"/>
+        <choice value="window-workspace-next"/>
+        <choice value="app-workspace-prev"/>
+        <choice value="app-workspace-next"/>
+      </choices>
+      <default>'app-workspace-next'</default>
+      <summary>Middle click in the bottom right corner</summary>
+    </key>
+    <key name="corners-bottom-right-right-click" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="overview"/>
+        <choice value="app-grid"/>
+        <choice value="system-menu"/>
+        <choice value="workspace-prev"/>
+        <choice value="workspace-next"/>
+        <choice value="window-workspace-prev"/>
+        <choice value="window-workspace-next"/>
+        <choice value="app-workspace-prev"/>
+        <choice value="app-workspace-next"/>
+      </choices>
+      <default>'window-workspace-next'</default>
+      <summary>Right click in the bottom right corner</summary>
     </key>
 
-    <!--
-      Dock
-      Feature-specific keys (autohide, smart autohide, workspace grid side, …)
-      are added by the v1 dock task.
-    -->
+    <!-- Dock -->
     <key name="dock-enabled" type="b">
       <default>false</default>
       <summary>Enable the dock feature</summary>
+    </key>
+    <key name="dock-visibility" type="s">
+      <choices>
+        <choice value="always"/>
+        <choice value="autohide"/>
+        <choice value="dodge"/>
+      </choices>
+      <default>'dodge'</default>
+      <summary>When the dock is shown</summary>
+      <description>“always”: always shown, windows stay above it. “autohide”: hidden until the pointer pushes against the bottom edge. “dodge”: hidden while a window overlaps it.</description>
+    </key>
+    <key name="dock-attention-revealed" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="bounce"/>
+        <choice value="wiggle"/>
+      </choices>
+      <default>'wiggle'</default>
+      <summary>Animation for apps demanding attention while the dock is shown</summary>
+    </key>
+    <key name="dock-attention-hidden" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="bounce"/>
+        <choice value="wiggle"/>
+      </choices>
+      <default>'bounce'</default>
+      <summary>Animation for apps demanding attention while the dock is hidden</summary>
+    </key>
+    <key name="dock-new-workspace-buttons" type="b">
+      <default>true</default>
+      <summary>Show new workspace buttons</summary>
+      <description>A “+” at each end of the dock that makes a new workspace (dynamic workspaces only).</description>
+    </key>
+    <key name="dock-tooltips" type="b">
+      <default>false</default>
+      <summary>Show the names of apps and workspaces on hover</summary>
+    </key>
+    <key name="dock-workspace-names" type="b">
+      <default>false</default>
+      <summary>Name workspaces</summary>
+      <description>Right-click a workspace in the dock to name it. The names are GNOME’s own (org.gnome.desktop.wm.preferences workspace-names) and show in the tooltips, so this needs dock-tooltips.</description>
+    </key>
+
+    <!-- Overview -->
+    <key name="overview-enabled" type="b">
+      <default>false</default>
+      <summary>Enable the overview tweaks</summary>
+    </key>
+    <key name="overview-on-startup" type="b">
+      <default>true</default>
+      <summary>Show the overview at login</summary>
+      <description>Off leaves the choice to GNOME Shell (org.gnome.shell start-in-overview).</description>
+    </key>
+    <key name="overview-empty-workspace" type="b">
+      <default>true</default>
+      <summary>Show the overview when switching to an empty workspace</summary>
     </key>
 
   </schema>

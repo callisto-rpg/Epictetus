@@ -2,27 +2,208 @@
 // SPDX-FileCopyrightText: 2026 callisto-rpg
 
 /*
- * Top bar feature (skeleton; nothing implemented yet).
+ * Top bar: hidden on the desktop, shown in the overview (uncovered by the
+ * shrinking workspace), and revealed on demand by a three-finger swipe down,
+ * a keyboard shortcut or pressure against the top edge. A revealed bar hides
+ * again after a delay. Pulling on past the revealed bar unrolls Quick
+ * Settings under the finger.
  *
- * Planned v1 scope:
- * - Hide the top bar on the desktop.
- * - Show it in the overview.
- * - A gesture to peek at it without opening the overview.
- *
- * Relevant sources (see docs/sources.md):
- * - Hide Top Bar (hidetopbar@mathieu.bidon.ca), not installed locally.
- * - Just Perfection: panel hide / panel-in-overview code in lib/API.js.
- * - Peek Top Bar on Fullscreen (installed, not yet surveyed).
+ * Sources: Hide Top Bar (see panelController.js and CREDITS.md).
  */
 
+import Gio from 'gi://Gio';
+import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
+import St from 'gi://St';
+
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
 import {Feature} from '../../core/feature.js';
+import {MenuUnroll} from './menuUnroll.js';
+import {PanelController} from './panelController.js';
+import {PressureEdge} from '../../core/pressureEdge.js';
+import {SignalTracker} from '../../core/signalTracker.js';
+import {SWIPE_DISTANCE, SwipeDownGesture} from './swipeDownGesture.js';
+
+const SHORTCUT_KEY = 'topbar-shortcut';
+/**
+ * Swipe progress (in panel reveals) where Quick Settings starts to unroll,
+ * a little past the full bar so a generous reveal doesn't open it.
+ */
+const MENU_START = 1.2;
+/** Swipe progress from rolled up to fully unrolled. */
+const MENU_SPAN = 1.3;
+/** Release at or past this unroll keeps the menu open. */
+const MENU_KEEP = 0.5;
+/** Release at or past this progress keeps the panel shown. */
+const OPEN_PROGRESS = 0.5;
 
 export default class TopBarFeature extends Feature {
+    /** @type {PanelController | null} */
+    _panel = null;
+    /** @type {SwipeDownGesture | null} */
+    _gesture = null;
+    /** @type {PressureEdge | null} */
+    _pressureEdge = null;
+    /** @type {Gio.Settings | null} */
+    _touchpadSettings = null;
+    _shortcutBound = false;
+    _dragStart = 0;
+    _dragProgress = 0;
+    _menuTried = false;
+    /** @type {MenuUnroll | null} */
+    _unroll = null;
+    /** Touchpad events go to the menu's grab while it unrolls. */
+    _menuEvents = new SignalTracker();
+
     enable() {
-        this.debug('enable');
+        this._panel = new PanelController(this.settings.get_double('topbar-hide-delay'));
+        this._panel.start();
+
+        this._touchpadSettings = new Gio.Settings({
+            schema_id: 'org.gnome.desktop.peripherals.touchpad',
+        });
+        this._gesture = new SwipeDownGesture({
+            canBegin: () =>
+                this.settings.get_boolean('topbar-gesture-enabled') && this._canReveal(),
+            naturalScroll: () => this._touchpadSettings.get_boolean('natural-scroll'),
+            onBegin: () => this._onSwipeBegin(),
+            onUpdate: distance => this._onSwipeUpdate(distance),
+            onEnd: () => this._onSwipeEnd(),
+        });
+        this.signals.connect(global.stage, 'captured-event::touchpad', (_stage, event) =>
+            this._gesture.handleEvent(event),
+        );
+
+        this._pressureEdge = new PressureEdge(St.Side.TOP, () => {
+            if (this._canReveal()) this._reveal('pressure');
+        });
+        this.signals.connect(Main.layoutManager, 'monitors-changed', () =>
+            this._syncPressureEdge(),
+        );
+        this.signals.connect(Main.layoutManager.panelBox, 'notify::height', () =>
+            this._syncPressureEdge(),
+        );
+        this.onSettingsChanged(
+            ['topbar-pressure-enabled', 'topbar-pressure-threshold'],
+            () => this._syncPressureEdge(),
+        );
+        this._syncPressureEdge();
+
+        this.onSettingsChanged(['topbar-shortcut-enabled'], () => this._syncShortcut());
+        this._syncShortcut();
+
+        this.onSettingsChanged(['topbar-hide-delay'], () => {
+            this._panel.hideDelay = this.settings.get_double('topbar-hide-delay');
+        });
+        this.debug('enabled');
     }
 
     disable() {
-        this.debug('disable');
+        this._menuEvents.disconnectAll();
+        this._unroll?.destroy();
+        this._unroll = null;
+        this._unbindShortcut();
+        this._pressureEdge?.destroy();
+        this._panel?.destroy();
+        this._pressureEdge = null;
+        this._panel = null;
+        this._gesture = null;
+        this._touchpadSettings = null;
+        this.debug('disabled');
+    }
+
+    /** @returns {boolean} */
+    _canReveal() {
+        return (
+            this._panel.canReveal &&
+            Main.actionMode === Shell.ActionMode.NORMAL &&
+            !Main.layoutManager.primaryMonitor?.inFullscreen
+        );
+    }
+
+    /** @param {string} trigger - for the debug log */
+    _reveal(trigger) {
+        this.debug(`reveal (${trigger})`);
+        this._panel.reveal();
+    }
+
+    _onSwipeBegin() {
+        this._dragStart = this._panel.beginDrag();
+        this._dragProgress = this._dragStart;
+        this._menuTried = false;
+    }
+
+    /** @param {number} distance */
+    _onSwipeUpdate(distance) {
+        this._dragProgress = Math.clamp(
+            this._dragStart + distance / SWIPE_DISTANCE,
+            0,
+            MENU_START + MENU_SPAN,
+        );
+        this._panel.drag(this._dragProgress);
+
+        const unroll = (this._dragProgress - MENU_START) / MENU_SPAN;
+        if (unroll > 0 && !this._menuTried) this._openMenu();
+        if (this._unroll?.active) this._unroll.progress = unroll;
+    }
+
+    _onSwipeEnd() {
+        this._menuEvents.disconnectAll();
+        if (this._unroll?.active && this._unroll.progress >= MENU_KEEP) {
+            this.debug('swipe: quick settings');
+            this._unroll.unroll();
+            this._panel.reveal();
+            return;
+        }
+        if (this._unroll?.active) this._unroll.rollUp();
+        if (this._dragProgress >= OPEN_PROGRESS) this._reveal('swipe');
+        else this._panel.conceal();
+    }
+
+    _openMenu() {
+        this._menuTried = true;
+        const menu = Main.panel.statusArea.quickSettings?.menu;
+        if (!menu) return;
+        this._unroll?.destroy();
+        this._unroll = new MenuUnroll(menu);
+        if (!this._unroll.open()) {
+            this._unroll = null;
+            return;
+        }
+        // The menu's modal grab keeps the rest of the swipe from the stage.
+        this._menuEvents.connect(
+            menu.actor,
+            'captured-event::touchpad',
+            (_actor, event) => this._gesture.handleEvent(event),
+        );
+    }
+
+    _syncPressureEdge() {
+        if (this.settings.get_boolean('topbar-pressure-enabled'))
+            this._pressureEdge.update(this.settings.get_int('topbar-pressure-threshold'));
+        else this._pressureEdge.destroy();
+    }
+
+    _syncShortcut() {
+        this._unbindShortcut();
+        if (!this.settings.get_boolean('topbar-shortcut-enabled')) return;
+        Main.wm.addKeybinding(
+            SHORTCUT_KEY,
+            this.settings,
+            Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
+            Shell.ActionMode.NORMAL,
+            () => {
+                if (!this._canReveal()) return;
+                this.debug('shortcut');
+                this._panel.toggle();
+            },
+        );
+        this._shortcutBound = true;
+    }
+
+    _unbindShortcut() {
+        if (this._shortcutBound) Main.wm.removeKeybinding(SHORTCUT_KEY);
+        this._shortcutBound = false;
     }
 }

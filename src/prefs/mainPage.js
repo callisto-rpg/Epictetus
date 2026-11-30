@@ -10,14 +10,6 @@ import {gettext as _} from 'resource:///org/gnome/Shell/Extensions/js/extensions
 const LICENSE_URL = 'https://www.gnu.org/licenses/gpl-3.0.html';
 
 /**
- * @param {import('@girs/gtk-4.0').default.Widget} widget - any widget in the window
- * @param {string} uri
- */
-function launchUri(widget, uri) {
-    new Gtk.UriLauncher({uri}).launch(widget.get_root(), null, null);
-}
-
-/**
  * A row that opens `uri` when activated.
  *
  * @param {string} title
@@ -28,20 +20,56 @@ function launchUri(widget, uri) {
 function linkRow(title, subtitle, uri) {
     const row = new Adw.ActionRow({title, subtitle, activatable: true});
     row.add_suffix(new Gtk.Image({icon_name: 'adw-external-link-symbolic'}));
-    row.connect('activated', () => launchUri(row, uri));
+    row.connect('activated', () =>
+        new Gtk.UriLauncher({uri}).launch(row.get_root(), null, null),
+    );
     return row;
 }
 
 /**
  * @param {import('resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js').ExtensionPreferences} prefs
- * @param {import('@girs/gio-2.0').default.Settings} settings
+ * @param {Gio.Settings} settings
  * @returns {Adw.PreferencesPage}
  */
-export function buildGeneralPage(prefs, settings) {
+export function buildMainPage(prefs, settings) {
     const page = new Adw.PreferencesPage({
-        title: _('General'),
+        title: _('Main'),
         icon_name: 'preferences-system-symbolic',
     });
+
+    const featuresGroup = new Adw.PreferencesGroup({title: _('Features')});
+    const features = [
+        [
+            'topbar-enabled',
+            _('Top bar tweaks'),
+            _('Hide the top bar on the desktop and reveal it on demand.'),
+        ],
+        [
+            'dock-enabled',
+            _('Dock'),
+            _(
+                'The apps of the current workspace at the bottom of the screen, with the other workspaces beside them.',
+            ),
+        ],
+        [
+            'corners-enabled',
+            _('Hot corners'),
+            _(
+                'Actions for the corners of the screen, by pushing the pointer or clicking.',
+            ),
+        ],
+        [
+            'overview-enabled',
+            _('Overview tweaks'),
+            _('Open the overview at login and on empty workspaces.'),
+        ],
+    ];
+    for (const [key, title, subtitle] of features) {
+        const row = new Adw.SwitchRow({title, subtitle});
+        settings.bind(key, row, 'active', Gio.SettingsBindFlags.DEFAULT);
+        featuresGroup.add(row);
+    }
+    page.add(featuresGroup);
 
     const debugGroup = new Adw.PreferencesGroup({title: _('Troubleshooting')});
     const debugRow = new Adw.SwitchRow({
