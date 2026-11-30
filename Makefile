@@ -8,7 +8,7 @@ DIST_DIR    := dist
 INSTALL_DIR := $(HOME)/.local/share/gnome-shell/extensions/$(UUID)
 # Directories under src/ besides the default files (extension.js, prefs.js,
 # metadata.json, stylesheet.css). Add new top-level source dirs here.
-EXTRA_DIRS  := core features prefs
+EXTRA_DIRS  := core features icons prefs
 # Non-code files shipped in the extension.
 EXTRA_FILES := CREDITS.md
 DEVKIT      := /usr/libexec/mutter-devkit

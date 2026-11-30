@@ -21,6 +21,18 @@
       <default>true</default>
       <summary>Reveal with a three-finger swipe down</summary>
     </key>
+    <key name="topbar-swipe-menu" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="applications"/>
+        <choice value="places"/>
+        <choice value="calendar"/>
+        <choice value="system"/>
+      </choices>
+      <default>'calendar'</default>
+      <summary>Menu unrolled by pulling the swipe down past the top bar</summary>
+      <description>“applications” and “places” are the Epictetus menu’s, and need it to show that menu. A swipe up rolls up any open top bar menu, whatever this is set to.</description>
+    </key>
     <key name="topbar-shortcut-enabled" type="b">
       <default>true</default>
       <summary>Reveal with a keyboard shortcut</summary>
@@ -42,6 +54,48 @@
       <range min="0.5" max="30"/>
       <default>3</default>
       <summary>Seconds the revealed top bar stays before hiding</summary>
+    </key>
+
+    <!-- Epictetus menu: buttons at the left of the top bar -->
+    <key name="panelmenu-enabled" type="b">
+      <default>true</default>
+      <summary>Enable the Epictetus menu</summary>
+      <description>Overview, Applications and Places buttons at the left of the top bar.</description>
+    </key>
+    <key name="panelmenu-overview-button" type="b">
+      <default>true</default>
+      <summary>Show the overview button</summary>
+    </key>
+    <key name="panelmenu-logo" type="s">
+      <default>''</default>
+      <summary>Image of the overview button</summary>
+      <description>Path to an image file. Empty uses the Epictetus logo.</description>
+    </key>
+    <key name="panelmenu-applications" type="b">
+      <default>true</default>
+      <summary>Show the Applications button</summary>
+    </key>
+    <key name="panelmenu-applications-action" type="s">
+      <choices>
+        <choice value="menu"/>
+        <choice value="app-grid"/>
+      </choices>
+      <default>'menu'</default>
+      <summary>What the Applications button does</summary>
+      <description>“menu”: favourites, force quit, system monitor and background apps (moved out of the system menu). “app-grid”: opens the app grid.</description>
+    </key>
+    <key name="panelmenu-places" type="b">
+      <default>true</default>
+      <summary>Show the Places button</summary>
+    </key>
+    <key name="panelmenu-places-action" type="s">
+      <choices>
+        <choice value="menu"/>
+        <choice value="file-manager"/>
+      </choices>
+      <default>'menu'</default>
+      <summary>What the Places button does</summary>
+      <description>“menu”: bookmarks and removable devices. “file-manager”: opens the home folder in the file manager.</description>
     </key>
 
     <!--

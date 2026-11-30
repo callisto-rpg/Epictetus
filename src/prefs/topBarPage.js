@@ -3,11 +3,15 @@
 
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 
 import {gettext as _} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
 import {buildShortcutRow} from './shortcutRow.js';
+import {choiceRow} from './choiceRow.js';
+
+Gio._promisify(Gtk.FileDialog.prototype, 'open');
 
 /**
  * @param {Gio.Settings} settings
@@ -76,9 +80,25 @@ export function buildTopBarPage(settings) {
             settings,
             'topbar-gesture-enabled',
             _('Touchpad swipe'),
-            _('Swipe down with three fingers. Keep pulling to open the system menu.'),
+            _('Swipe down with three fingers. Keep pulling to open a menu.'),
         ),
     );
+
+    const swipeMenuRow = choiceRow(
+        settings,
+        'topbar-swipe-menu',
+        _('On extended swipe, open:'),
+        _('A swipe up closes any open menu, whatever is chosen here.'),
+        [
+            ['none', _('Disabled')],
+            ['applications', _('Applications')],
+            ['places', _('Places')],
+            ['calendar', _('Calendar & Notifications')],
+            ['system', _('System')],
+        ],
+    );
+    bindEnabled(swipeMenuRow, 'topbar-gesture-enabled');
+    revealGroup.add(swipeMenuRow);
 
     revealGroup.add(
         switchRow(settings, 'topbar-shortcut-enabled', _('Keyboard shortcut')),
@@ -120,5 +140,118 @@ export function buildTopBarPage(settings) {
     );
     page.add(hideGroup);
 
+    page.add(buildMenuGroup(settings));
+
     return page;
+}
+
+/**
+ * The Epictetus menu: logo, Applications and Places buttons.
+ *
+ * @param {Gio.Settings} settings
+ * @returns {Adw.PreferencesGroup}
+ */
+function buildMenuGroup(settings) {
+    const group = new Adw.PreferencesGroup({
+        title: _('Epictetus Menu'),
+        description: _('Turn on “Epictetus menu” in Main to use these settings.'),
+    });
+    settings.bind('panelmenu-enabled', group, 'sensitive', Gio.SettingsBindFlags.GET);
+
+    group.add(
+        switchRow(
+            settings,
+            'panelmenu-overview-button',
+            _('Show Overview Button'),
+            _('A logo at the left of the top bar that opens the overview.'),
+        ),
+    );
+    const logoRow = buildLogoRow(settings);
+    settings.bind(
+        'panelmenu-overview-button',
+        logoRow,
+        'sensitive',
+        Gio.SettingsBindFlags.GET,
+    );
+    group.add(logoRow);
+
+    group.add(switchRow(settings, 'panelmenu-applications', _('Show Applications Menu')));
+    const appsRow = choiceRow(
+        settings,
+        'panelmenu-applications-action',
+        _('Applications'),
+        '',
+        [
+            ['menu', _('Shows the menu')],
+            ['app-grid', _('Shows the app grid')],
+        ],
+    );
+    settings.bind(
+        'panelmenu-applications',
+        appsRow,
+        'sensitive',
+        Gio.SettingsBindFlags.GET,
+    );
+    group.add(appsRow);
+
+    group.add(switchRow(settings, 'panelmenu-places', _('Show Places Menu')));
+    const placesRow = choiceRow(settings, 'panelmenu-places-action', _('Places'), '', [
+        ['menu', _('Shows the menu')],
+        ['file-manager', _('Opens the file manager')],
+    ]);
+    settings.bind('panelmenu-places', placesRow, 'sensitive', Gio.SettingsBindFlags.GET);
+    group.add(placesRow);
+
+    return group;
+}
+
+/**
+ * The overview button's image: a file chooser and a reset to the logo.
+ *
+ * @param {Gio.Settings} settings
+ * @returns {Adw.ActionRow}
+ */
+function buildLogoRow(settings) {
+    const row = new Adw.ActionRow({title: _('Overview Button Image')});
+    const sync = () => {
+        const path = settings.get_string('panelmenu-logo');
+        row.subtitle = path ? GLib.path_get_basename(path) : _('Epictetus logo');
+        reset.visible = !!path;
+    };
+
+    const reset = new Gtk.Button({
+        icon_name: 'edit-undo-symbolic',
+        tooltip_text: _('Use the Epictetus logo'),
+        valign: Gtk.Align.CENTER,
+        css_classes: ['flat'],
+    });
+    reset.connect('clicked', () => settings.reset('panelmenu-logo'));
+    row.add_suffix(reset);
+
+    const choose = new Gtk.Button({
+        icon_name: 'document-open-symbolic',
+        tooltip_text: _('Choose an image'),
+        valign: Gtk.Align.CENTER,
+        css_classes: ['flat'],
+    });
+    choose.connect('clicked', async () => {
+        const filter = new Gtk.FileFilter({name: _('Images')});
+        filter.add_pixbuf_formats();
+        const filters = new Gio.ListStore({item_type: Gtk.FileFilter});
+        filters.append(filter);
+        const dialog = new Gtk.FileDialog({title: _('Choose an image'), filters});
+        try {
+            const file = await dialog.open(row.get_root(), null);
+            if (file?.get_path()) settings.set_string('panelmenu-logo', file.get_path());
+        } catch (e) {
+            if (!e.matches(Gtk.DialogError, Gtk.DialogError.DISMISSED)) throw e;
+        }
+    });
+    row.add_suffix(choose);
+    row.activatable_widget = choose;
+
+    const id = settings.connect('changed::panelmenu-logo', sync);
+    row.connect('destroy', () => settings.disconnect(id));
+    sync();
+    return row;
 }
