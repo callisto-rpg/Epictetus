@@ -420,5 +420,49 @@
       <summary>Show the overview when switching to an empty workspace</summary>
     </key>
 
+    <!-- Shell styling -->
+    <key name="shellstyle-enabled" type="b">
+      <default>false</default>
+      <summary>Enable the shell styling</summary>
+    </key>
+    <key name="shellstyle-blur" type="b">
+      <default>true</default>
+      <summary>Blur the overview background</summary>
+      <description>In the overview, the wallpaper stays in place and is blurred and slightly dimmed.</description>
+    </key>
+    <key name="shellstyle-blur-radius" type="i">
+      <range min="5" max="100"/>
+      <default>40</default>
+      <summary>Overview background blur radius</summary>
+      <description>In pixels, reached once the overview is fully open.</description>
+    </key>
+    <key name="shellstyle-darken" type="i">
+      <range min="0" max="90"/>
+      <default>0</default>
+      <summary>Darken the overview background</summary>
+      <description>In percent, reached once the overview is fully open.</description>
+    </key>
+    <key name="shellstyle-glass-workspaces" type="b">
+      <default>true</default>
+      <summary>Glass workspaces</summary>
+      <description>In the overview, workspaces are frosted glass panels over the wallpaper, which stays in place.</description>
+    </key>
+    <key name="shellstyle-glass-blur-radius" type="i">
+      <range min="5" max="150"/>
+      <default>90</default>
+      <summary>Glass workspaces blur radius</summary>
+      <description>In pixels, the blur of the wallpaper seen through the glass panels.</description>
+    </key>
+    <key name="shellstyle-glass-tint" type="b">
+      <default>true</default>
+      <summary>Tint the glass workspaces</summary>
+      <description>Lighten the glass panels. Their edge stays.</description>
+    </key>
+    <key name="shellstyle-glass-app-folders" type="b">
+      <default>false</default>
+      <summary>Glass app folders</summary>
+      <description>With glass workspaces, the app grid's folders and the open folder are glass panels too.</description>
+    </key>
+
   </schema>
 </schemalist>

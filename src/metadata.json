@@ -1,7 +1,7 @@
 {
     "uuid": "epictetus@callisto-rpg",
     "name": "Epictetus",
-    "description": "Hide visual clutter while making full use of corners, gestures, and virtual workspaces.",
+    "description": "An opinionated interface for Gnome Shell: Hide visual clutter while making full use of corners, gestures, and virtual workspaces.",
     "shell-version": ["50"],
     "settings-schema": "org.gnome.shell.extensions.epictetus",
     "gettext-domain": "epictetus",
