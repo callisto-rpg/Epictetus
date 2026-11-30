@@ -14,7 +14,9 @@
  * scales its workspaces without reallocating them.
  *
  * With app folders on, the folder tiles of the app grid and the open folder
- * dialog get the same panel in place of their theme background.
+ * dialog get the same panel in place of their theme background. With the
+ * dock following the overview, so do the dock's workspace buttons, fully
+ * frosted outside the overview too, and its app tiles while hovered.
  */
 
 import Clutter from 'gi://Clutter';
@@ -119,7 +121,9 @@ const FillParent = GObject.registerClass(
  *   corner radius on screen, from the panel's width and horizontal scale
  * @property {() => boolean} lit - hovered or a drop target
  * @property {() => void} restore - give the owner its own background back
- * @property {boolean} folder - on an app folder
+ * @property {'workspace' | 'folder' | 'dock'} group - what it is on
+ * @property {((lit: boolean) => void) | undefined} [onLit] - shown only while
+ *   lit: swaps the owner's theme background for the panel
  * @property {string} state - last applied geometry, to skip unchanged frames
  */
 
@@ -127,6 +131,7 @@ export class Glass {
     #injections = new InjectionManager();
     #folderInjections = new InjectionManager();
     #signals = new SignalTracker();
+    #dockSignals = new SignalTracker();
     /** @type {Set<Panel>} */
     #panels = new Set();
     #frameId = 0;
@@ -141,8 +146,9 @@ export class Glass {
      * @param {boolean} params.dark - dark colour scheme
      * @param {boolean} params.tinted - lighten the panels; the edge stays
      * @param {boolean} params.folders - also the app grid's folders
+     * @param {boolean} params.dock - also the dock's workspace buttons
      */
-    constructor(backdrop, {dark, tinted, folders}) {
+    constructor(backdrop, {dark, tinted, folders, dock}) {
         this.#backdrop = backdrop;
         this.#tint = dark ? TINT.dark : TINT.light;
         this.#tinted = tinted;
@@ -167,10 +173,11 @@ export class Glass {
         ))
             this.#attach(background);
         this.setFolders(folders);
+        this.setDock(dock);
 
-        this.#signals.connect(Main.overview, 'showing', () => this.#trackFrames(true));
-        this.#signals.connect(Main.overview, 'hidden', () => this.#trackFrames(false));
-        if (Main.overview.visible) this.#trackFrames(true);
+        this.#signals.connect(Main.overview, 'showing', () => this.#syncFrames());
+        this.#signals.connect(Main.overview, 'hidden', () => this.#syncFrames());
+        this.#syncFrames();
     }
 
     /** @param {boolean} tinted */
@@ -185,16 +192,12 @@ export class Glass {
     /** @param {boolean} folders */
     setFolders(folders) {
         this.#folderInjections.clear();
-        for (const panel of [...this.#panels]) {
-            if (!panel.folder) continue;
-            panel.actor.destroy();
-            panel.restore();
-        }
+        this.#removePanels('folder');
         if (!folders) return;
 
         const glass = this;
         for (const [klass, attach] of [
-            [FolderIcon, (/** @type {any} */ icon) => glass.#attachTile(icon)],
+            [FolderIcon, (/** @type {any} */ icon) => glass.#attachTile(icon, 'folder')],
             [AppFolderDialog, (/** @type {any} */ dialog) => glass.#attachDialog(dialog)],
         ]) {
             this.#folderInjections.overrideMethod(
@@ -215,6 +218,48 @@ export class Glass {
         }
     }
 
+    /**
+     * The dock (dock feature) is a chrome actor named epictetus-dock; each
+     * workspace button or app tile is the child of a dock item.
+     *
+     * @param {boolean} dock
+     */
+    setDock(dock) {
+        this.#dockSignals.disconnectAll();
+        this.#removePanels('dock');
+        if (!dock) return;
+
+        const attachItem = (/** @type {Clutter.Actor} */ item) => {
+            const button = /** @type {any} */ (item).child;
+            if (button?.has_style_class_name?.('epictetus-dock-workspace'))
+                this.#attachTile(button, 'dock');
+            else if (button?.has_style_class_name?.('overview-tile'))
+                this.#attachTile(button, 'dock', true);
+        };
+        const watch = (/** @type {Clutter.Actor} */ actor) => {
+            if (actor.name !== 'epictetus-dock') return;
+            this.#dockSignals.connect(actor, 'child-added', (_dock, item) =>
+                attachItem(item),
+            );
+            for (const item of actor.get_children()) attachItem(item);
+        };
+        this.#dockSignals.connect(
+            Main.layoutManager.uiGroup,
+            'child-added',
+            (_g, actor) => watch(actor),
+        );
+        for (const actor of Main.layoutManager.uiGroup.get_children()) watch(actor);
+    }
+
+    /** @param {Panel['group']} group */
+    #removePanels(group) {
+        for (const panel of [...this.#panels]) {
+            if (panel.group !== group) continue;
+            panel.actor.destroy();
+            panel.restore();
+        }
+    }
+
     /** @param {any} background - a WorkspaceBackground */
     #attach(background) {
         const panel = this.#addPanel(background.monitor_index, {
@@ -230,7 +275,7 @@ export class Glass {
             },
             lit: () => false,
             restore: () => background._backgroundGroup.show(),
-            folder: false,
+            group: 'workspace',
         });
         if (!panel) return;
         background._bin.insert_child_above(panel.actor, background._backgroundGroup);
@@ -241,22 +286,32 @@ export class Glass {
      * The panel goes under the tile's content and over its padding too,
      * where the theme draws the background.
      *
-     * @param {any} icon - a FolderIcon
+     * @param {any} icon - a FolderIcon or a dock workspace button
+     * @param {'folder' | 'dock'} group
+     * @param {boolean} [hoverOnly] - glass only while hovered, the theme's
+     *   other states stay
      */
-    #attachTile(icon) {
+    #attachTile(icon, group, hoverOnly = false) {
         const style = icon.style;
+        const transparent = `${style ?? ''}${TRANSPARENT}`;
         const panel = this.#addPanel(Main.layoutManager.primaryIndex, {
             radius: (width, sx) => themeRadius(icon) * sx,
             lit: () => icon.hover || icon.has_style_pseudo_class('drop'),
             restore: () => {
                 icon.style = style;
             },
-            folder: true,
+            group,
+            onLit: hoverOnly
+                ? lit => {
+                      icon.style = lit ? transparent : style;
+                  }
+                : undefined,
         });
         if (!panel) return;
         icon.insert_child_below(panel.actor, null);
         panel.actor.add_constraint(new FillParent());
-        icon.style = `${style ?? ''}${TRANSPARENT}`;
+        if (hoverOnly) panel.actor.opacity = 0;
+        else icon.style = transparent;
     }
 
     /**
@@ -273,7 +328,7 @@ export class Glass {
             restore: () => {
                 box.style = style;
             },
-            folder: true,
+            group: 'folder',
         });
         if (!panel) return;
         panel.actor.add_constraint(
@@ -288,7 +343,7 @@ export class Glass {
 
     /**
      * @param {number} monitorIndex
-     * @param {Pick<Panel, 'radius' | 'lit' | 'restore' | 'folder'>} owner
+     * @param {Pick<Panel, 'radius' | 'lit' | 'restore' | 'group' | 'onLit'>} owner
      * @returns {Panel | null} not yet in the stage
      */
     #addPanel(monitorIndex, owner) {
@@ -324,12 +379,22 @@ export class Glass {
             state: '',
         };
         this.#panels.add(panel);
-        actor.connect('destroy', () => this.#panels.delete(panel));
+        actor.connect('destroy', () => {
+            this.#panels.delete(panel);
+            if (panel.group === 'dock') this.#syncFrames();
+        });
+        if (panel.group === 'dock') this.#syncFrames();
         return panel;
     }
 
-    /** @param {boolean} track */
-    #trackFrames(track) {
+    /**
+     * Follow the frames while the overview is shown, or while the dock has
+     * glass: it slides and its items grow. A still desktop draws no frames.
+     */
+    #syncFrames() {
+        const track =
+            Main.overview.visible ||
+            [...this.#panels].some(panel => panel.group === 'dock');
         if (track && !this.#frameId) {
             this.#frameId = this.#signals.connect(global.stage, 'prepare-frame', () => {
                 for (const panel of this.#panels) this.#update(panel);
@@ -353,14 +418,19 @@ export class Glass {
         const sx = box.get_width() / width,
             sy = box.get_height() / height;
         // Glass follows the overview, also in the app grid where the shell
-        // shows its workspaces square and flat.
-        const progress = Math.min(this.#overview.value, 1);
+        // shows its workspaces square and flat. The dock is always glass.
+        const progress = panel.group === 'dock' ? 1 : Math.min(this.#overview.value, 1);
         const radius = panel.radius(width, sx, progress);
         const lit = panel.lit();
 
         const state = [bx, by, sx, sy, radius, progress, lit].join();
         if (state === panel.state) return;
         panel.state = state;
+
+        if (panel.onLit) {
+            actor.opacity = lit ? 255 : 0;
+            panel.onLit(lit);
+        }
 
         for (const layer of panel.layers) {
             layer.set_scale(1 / sx, 1 / sy);
@@ -381,6 +451,7 @@ export class Glass {
 
     destroy() {
         this.#signals.disconnectAll();
+        this.#dockSignals.disconnectAll();
         this.#frameId = 0;
         this.#injections.clear();
         this.#folderInjections.clear();

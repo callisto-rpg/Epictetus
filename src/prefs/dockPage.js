@@ -65,7 +65,28 @@ export function buildDockPage(settings) {
             _('In place of the app icons while the workspace has no windows.'),
         ),
     );
+    workspacesGroup.add(
+        switchRow(
+            'dock-follow-overview-theme',
+            _('Follow overview theme'),
+            _(
+                'Workspace buttons and hovered icons are glass, like the overview’s Glass Workspaces. ' +
+                    'Needs Shell styling with Glass Workspaces.',
+            ),
+        ),
+    );
     page.add(workspacesGroup);
+
+    const iconsGroup = new Adw.PreferencesGroup({title: _('App Icons')});
+    bindEnabled(iconsGroup);
+    iconsGroup.add(
+        switchRow(
+            'dock-click-minimize',
+            _('Click to minimize'),
+            _('Clicking the icon of the focused app minimizes its windows.'),
+        ),
+    );
+    page.add(iconsGroup);
 
     const tooltipsGroup = new Adw.PreferencesGroup({title: _('Tooltips')});
     bindEnabled(tooltipsGroup);

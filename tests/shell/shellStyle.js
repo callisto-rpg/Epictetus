@@ -207,6 +207,67 @@ export async function run() {
     );
     await hideOverview();
 
+    step('dock follows the overview theme: glass workspace buttons');
+    const dockActor = () =>
+        Main.layoutManager.uiGroup.get_children().find(c => c.name === 'epictetus-dock');
+    const dockButtons = () =>
+        (dockActor()?.get_children() ?? [])
+            .map(item => item.child)
+            .filter(b => b?.has_style_class_name?.('epictetus-dock-workspace'));
+    const dockGlass = () =>
+        (dockActor() ? findNamed(dockActor(), 'epictetus-glass') : []).filter(p =>
+            p.get_parent().has_style_class_name('epictetus-dock-workspace'),
+        );
+    const tileGlass = () =>
+        (dockActor() ? findNamed(dockActor(), 'epictetus-glass') : []).filter(p =>
+            p.get_parent().has_style_class_name('overview-tile'),
+        );
+    settings.set_boolean('dock-enabled', true);
+    await waitFor(() => dockButtons().length > 0, 'dock workspace buttons');
+    assert(dockGlass().length === 0, 'off by default: no dock glass');
+    settings.set_boolean('dock-follow-overview-theme', true);
+    await waitFor(
+        () => dockGlass().length === dockButtons().length,
+        'a glass panel on every workspace button',
+    );
+    assert(
+        dockButtons().every(b => b.style?.includes('transparent')),
+        'theme background replaced',
+    );
+    assert(
+        tileGlass().length > 0 && tileGlass().every(p => p.opacity === 0),
+        'app tiles: glass hidden until hovered',
+    );
+    await showOverview();
+    assert(dockGlass().length === dockButtons().length, 'still glass in the overview');
+    await hideOverview();
+    // A dock made later (feature toggled) gets glass too.
+    settings.set_boolean('dock-enabled', false);
+    await waitFor(() => !dockActor(), 'dock gone');
+    settings.set_boolean('dock-enabled', true);
+    await waitFor(
+        () => dockButtons().length > 0 && dockGlass().length === dockButtons().length,
+        'new dock gets glass',
+    );
+    settings.set_boolean('dock-follow-overview-theme', false);
+    await waitFor(() => dockGlass().length === 0, 'dock glass removed');
+    assert(tileGlass().length === 0, 'app tile glass removed');
+    assert(
+        dockButtons().every(b => !b.style?.includes('transparent')),
+        'button background back',
+    );
+    settings.set_boolean('dock-follow-overview-theme', true);
+    await waitFor(() => dockGlass().length > 0, 'dock glass again');
+    settings.set_boolean('shellstyle-enabled', false);
+    await waitFor(
+        () => dockGlass().length === 0,
+        'shell styling off: dock glass removed',
+    );
+    settings.set_boolean('shellstyle-enabled', true);
+    await waitFor(() => dockGlass().length > 0, 'shell styling on: dock glass back');
+    settings.set_boolean('dock-enabled', false);
+    settings.reset('dock-follow-overview-theme');
+
     step('blur only');
     settings.set_boolean('shellstyle-glass-workspaces', false);
     await Scripting.sleep(200);

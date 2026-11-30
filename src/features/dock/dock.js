@@ -16,6 +16,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {SignalTracker} from '../../core/signalTracker.js';
 import {AttentionAnimator} from './attention.js';
 import {IconFlights, stageRect} from './iconFlights.js';
+import {RunningDots} from './runningDots.js';
 import {WorkspaceGrid} from './workspaceGrid.js';
 import {WorkspaceMenu} from './workspaceMenu.js';
 
@@ -50,6 +51,27 @@ const BottomCentreConstraint = GObject.registerClass(
 );
 
 /**
+ * A hairline between the app icons and the workspace grids. With fractional
+ * scaling a line at a fractional device position is smeared over two device
+ * pixels, so two separators would look different: snap it to whole device
+ * pixels. Its width then always differs from the box it is given, so it is
+ * reallocated, and snapped again, whenever the dock moves.
+ */
+const Separator = GObject.registerClass(
+    class EpictetusDockSeparator extends St.Widget {
+        vfunc_allocate(box) {
+            const scale = this.get_resource_scale();
+            const parentX = this.get_parent()?.allocation.x1 ?? 0;
+            const x = Math.round((parentX + box.x1) * scale) / scale - parentX;
+            const width = Math.max(1, Math.round(box.get_width() * scale)) / scale;
+            box.set_origin(x, box.y1);
+            box.set_size(width, box.get_height());
+            super.vfunc_allocate(box);
+        }
+    },
+);
+
+/**
  * A row at the bottom centre of the primary monitor: the app icons of the
  * active workspace, between two separators, with a 2×2 grid for each other
  * workspace on its side (earlier workspaces left, later ones right). With
@@ -72,6 +94,9 @@ export class Dock {
     /** @type {Dash.ShowAppsIcon | null} shown on an empty workspace */
     #appGrid = null;
     #appGridButton = true;
+    /** @type {WeakMap<Dash.DashItemContainer, RunningDots>} */
+    #dots = new WeakMap();
+    #clickMinimize = false;
     #menuManager;
     #newWorkspaceButtons = true;
     #tooltips = false;
@@ -117,12 +142,13 @@ export class Dock {
             trackFullscreen: true,
         });
         this.#attention = new AttentionAnimator(this.actor);
-        [this.#separatorLeft, this.#separatorRight] = [0, 1].map(() => {
-            const separator = new St.Widget({
-                style_class: 'epictetus-dock-separator',
+        [this.#separatorLeft, this.#separatorRight] = ['left', 'right'].map(side => {
+            const separator = new Separator({
+                style_class: `epictetus-dock-separator epictetus-dock-separator-${side}`,
                 y_align: Clutter.ActorAlign.CENTER,
                 visible: false,
             });
+            separator.connect('resource-scale-changed', () => separator.queue_relayout());
             this.actor.add_child(separator);
             return separator;
         });
@@ -193,13 +219,16 @@ export class Dock {
      * @param {boolean} options.newWorkspaceButtons - a "+" at each end
      * @param {boolean} options.appGridButton - an app grid button on an
      *   empty workspace
+     * @param {boolean} options.clickMinimize - clicking the focused app's
+     *   icon minimizes it
      * @param {boolean} options.tooltips - labels on hover
      * @param {import('./workspaceNames.js').WorkspaceNames | null} options.names -
      *   workspace names, which can then be edited by a right click
      */
-    setOptions({newWorkspaceButtons, appGridButton, tooltips, names}) {
+    setOptions({newWorkspaceButtons, appGridButton, clickMinimize, tooltips, names}) {
         this.#newWorkspaceButtons = newWorkspaceButtons;
         this.#appGridButton = appGridButton;
+        this.#clickMinimize = clickMinimize;
         this.#tooltips = tooltips;
         this.#names = names;
         this.#queueUpdate();
@@ -393,6 +422,15 @@ export class Dock {
             }
             return item;
         });
+
+        const windowCounts = new Map();
+        for (const window of this.#windowsOf(active)) {
+            const app = tracker.get_window_app(window);
+            if (app) windowCounts.set(app, (windowCounts.get(app) ?? 0) + 1);
+        }
+        apps.forEach((app, i) =>
+            this.#dots.get(items[i])?.setCount(windowCounts.get(app) ?? 0),
+        );
 
         const appGrid = this.#appGridButton && !apps.length;
         if (appGrid && !this.#appGrid) {
@@ -603,6 +641,11 @@ export class Dock {
         });
         icon.icon.setIconSize(ICON_SIZE);
         item.setChild(icon);
+        // One dot per window replaces the shell's single running dot.
+        icon._dot.opacity = 0;
+        const dots = new RunningDots();
+        icon._iconContainer.add_child(dots);
+        this.#dots.set(item, dots);
         // The item's label replaces the icon's own (as in the dash).
         icon.label_actor = null;
         item.setLabelText(app.get_name());
@@ -614,6 +657,11 @@ export class Dock {
         icon.connect('notify::hover', syncLabel);
         icon.connect('sync-tooltip', syncLabel);
         icon.connect('clicked', () => item.hideLabel());
+        // AppIcon's vfunc_clicked calls activate().
+        const activate = icon.activate.bind(icon);
+        icon.activate = button => {
+            if (!this.#minimizeOnClick(app, button)) activate(button);
+        };
         let menuOpen = false;
         const setMenuOpen = opened => {
             if (opened === menuOpen) return;
@@ -627,6 +675,29 @@ export class Dock {
         });
         icon.connect('destroy', () => setMenuOpen(false));
         return item;
+    }
+
+    /**
+     * @param {Shell.App} app
+     * @param {number} button
+     * @returns {boolean} whether the app's windows were minimized
+     */
+    #minimizeOnClick(app, button) {
+        if (!this.#clickMinimize || button !== Clutter.BUTTON_PRIMARY) return false;
+        if (Main.overview.visible) return false;
+        // Ctrl+click opens a new window, as in the shell.
+        const modifiers = Clutter.get_current_event()?.get_state() ?? 0;
+        if (modifiers & Clutter.ModifierType.CONTROL_MASK) return false;
+        const focused = global.display.focus_window;
+        if (!focused || Shell.WindowTracker.get_default().get_window_app(focused) !== app)
+            return false;
+
+        const workspace = global.workspace_manager.get_active_workspace();
+        for (const window of app.get_windows()) {
+            if (window.located_on_workspace(workspace) && window.can_minimize())
+                window.minimize();
+        }
+        return true;
     }
 
     /**
