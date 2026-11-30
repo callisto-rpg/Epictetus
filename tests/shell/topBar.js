@@ -10,6 +10,7 @@ import GLib from 'gi://GLib';
 import Graphene from 'gi://Graphene';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 
 const UUID = 'epictetus@callisto-rpg';
@@ -128,6 +129,8 @@ export async function run() {
     const ext = Main.extensionManager.lookup(UUID);
     assert(ext?.state === 1, `extension active (state ${ext?.state})`);
     const settings = ext.stateObj.getSettings();
+    // Captured while the feature is still off (its default).
+    const originalOpen = PopupMenu.PopupMenu.prototype.open;
     settings.set_boolean('debug-logging', true);
     settings.set_double('topbar-hide-delay', 0.5);
 
@@ -266,6 +269,7 @@ export async function run() {
     await waitFor(hidden, 'down then back up: hidden');
 
     // Quick Settings unrolls past 1.2 reveals; fully unrolled at 2.5.
+    settings.set_string('topbar-swipe-menu', 'system');
     const menu = quickSettings();
     const rolls = () =>
         Main.uiGroup
@@ -326,6 +330,54 @@ export async function run() {
     swipe(rollUp, [-10, -300]);
     await waitFor(() => !menu.isOpen, 'swipe up closes a menu opened by hand');
 
+    step('extended swipe opens the chosen menu, swipe up rolls it up');
+    const longPull = [10, 300, 300, 300];
+    /**
+     * @param {import('resource:///org/gnome/shell/ui/popupMenu.js').PopupMenu} target
+     * @param {string} what
+     */
+    const unrollsAndRollsUp = async (target, what) => {
+        await waitFor(hidden, `hidden before unrolling ${what}`, 3000);
+        swipe(gesture, longPull);
+        await waitFor(
+            () => target.isOpen && !target.actor.has_clip,
+            `a long pull unrolls ${what}`,
+        );
+        swipe(rollUp, [-10, -300]);
+        await waitFor(() => !target.isOpen, `swipe up rolls ${what} up`);
+        assert(!target.actor.has_clip && rolls().length === 0, `${what}: nothing left`);
+    };
+    const calendar = Main.panel.statusArea.dateMenu.menu;
+    settings.reset('topbar-swipe-menu');
+    await unrollsAndRollsUp(calendar, 'the calendar (default)');
+    settings.set_string('topbar-swipe-menu', 'applications');
+    await unrollsAndRollsUp(
+        Main.panel.statusArea['epictetus-applications'].menu,
+        'Applications',
+    );
+    settings.set_string('topbar-swipe-menu', 'places');
+    await unrollsAndRollsUp(Main.panel.statusArea['epictetus-places'].menu, 'Places');
+
+    step('Places opening the file manager: nothing to unroll');
+    settings.set_string('panelmenu-places-action', 'file-manager');
+    await waitFor(hidden, 'hidden before the pull', 3000);
+    swipe(gesture, longPull);
+    await Scripting.sleep(300);
+    assert(!Main.panel.menuManager.activeMenu, 'no menu for an action button');
+    settings.reset('panelmenu-places-action');
+
+    step('disabled: no menu, but a swipe up still closes an open one');
+    settings.set_string('topbar-swipe-menu', 'none');
+    await waitFor(hidden, 'hidden before the pull', 3000);
+    swipe(gesture, longPull);
+    await Scripting.sleep(300);
+    assert(!Main.panel.menuManager.activeMenu, 'disabled: no menu opened');
+    Main.panel.toggleCalendar();
+    await waitFor(() => calendar.isOpen, 'calendar opened by hand');
+    swipe(rollUp, [-10, -300]);
+    await waitFor(() => !calendar.isOpen, 'disabled: swipe up closes the calendar');
+    settings.set_string('topbar-swipe-menu', 'system');
+
     swipe(gesture, [10, 300, 200], false);
     await waitFor(() => menu.isOpen, 'menu unrolling before the feature goes');
 
@@ -368,6 +420,10 @@ export async function run() {
     settings.set_boolean('topbar-enabled', false);
     await waitFor(shown, 'final: feature off');
     await assertDesktopRestored('final');
+    assert(
+        PopupMenu.PopupMenu.prototype.open === originalOpen,
+        'PopupMenu.open restored',
+    );
     step('ALL PASSED');
 }
 

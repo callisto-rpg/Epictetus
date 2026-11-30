@@ -18,6 +18,10 @@ Surveyed 2026-11-30 from `~/.local/share/gnome-shell/extensions/`.
 | Auto Theme Switcher           | `auto-theme-switcher@amritashan.github.io`    | 11                | 45–50          | **GPL-3.0-or-later**             | No license in the installed copy; upstream `LICENSE` notice: "version 3 … or any later version".                        |
 | Blur my Shell                 | `blur-my-shell@aunetx`                        | 78                | 46–51          | **GPL-3.0-or-later**             | `LICENSE` is GPLv3; upstream README: "version 3 or later".                                                              |
 
+| Logo Menu | `logomenu@aryan_k` | 45 ("25.2") | 49–51 | **GPL-2.0** (`selection.js`: MIT) | Upstream `LICENSE` is GPLv2 with no "or later" notice; `selection.js` has an MIT header (from force-quit). |
+| Removable Drive Menu | `drive-menu@gnome-shell-extensions.gcampax.github.com` | 82 ("50.4") | 50 | **GPL-2.0-or-later** | SPDX headers. |
+| Places Status Indicator | `places-menu@gnome-shell-extensions.gcampax.github.com` | 50.4 | 50 | **GPL-2.0-or-later** | SPDX headers. |
+
 Upstream URLs:
 
 - Dash to Dock: https://github.com/micheleg/dash-to-dock
@@ -27,6 +31,8 @@ Upstream URLs:
 - Top Bar Organizer: https://gitlab.gnome.org/june/top-bar-organizer
 - Auto Theme Switcher: https://github.com/amritashan/gnome-shell-extension-auto-theme-switcher
 - Blur my Shell: https://github.com/aunetx/blur-my-shell
+- Logo Menu: https://github.com/Aryan20/Logomenu
+- Removable Drive Menu, Places Status Indicator: https://gitlab.gnome.org/GNOME/gnome-shell-extensions
 
 Licensing consequences: see `docs/decisions.md`. In short, code from Just
 Perfection or Custom Hot Corners can only be used under GPL-3.0, so a file that
@@ -92,6 +98,16 @@ adapts it keeps `SPDX-License-Identifier: GPL-3.0-only`.
 - Conflict: Ubuntu ships `ubuntu-dock@ubuntu.com` (a Dash to Dock fork) enabled by
   default, and the user also has `dash-to-dock` and `dash-to-panel` installed. The
   dock feature has to detect or document these.
+
+### panelMenu: logo, Applications and Places buttons (added 2026-11-30)
+
+- **Logo Menu**: GPL-2.0 without "or later", so its `extension.js` can't be
+  used in GPL-3.0 code; only the approach was taken. `selection.js` (force
+  quit) is MIT and was copied.
+- **Removable Drive Menu** `extension.js`: `MountMenuItem`, eject/unmount.
+- **Places Status Indicator** `placeDisplay.js`: bookmarks file, mounting a
+  bookmark's volume.
+- **GNOME Shell** `ui/status/backgroundApps.js`: the background apps list.
 
 ### Not tied to a v1 feature
 

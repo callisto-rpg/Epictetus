@@ -3,14 +3,21 @@
 A GNOME Shell extension for a clean, efficient desktop that makes the best use of
 screen corners and screen space.
 
-> Status: the top bar, the dock, hot corners and the overview tweaks work.
-> Every feature is off by default.
+> Status: the top bar, the Epictetus menu, the dock, hot corners and the
+> overview tweaks work. Every feature but the Epictetus menu is off by default.
 
 - **Top bar** (done): hidden on the desktop so windows get the full height, and
   shown in the overview, where the shrinking desktop uncovers it. Reveal it with
-  a three-finger swipe down (keep pulling to open the system menu), `Super`+`Z`,
+  a three-finger swipe down (keep pulling to unroll a menu: the calendar, the
+  system menu, Applications or Places; swipe up to roll it back), `Super`+`Z`,
   or by pushing the pointer against the top edge. It hides again after a few
   seconds.
+
+- **Epictetus menu** (done): at the left of the top bar, a logo that opens the
+  overview (any image can replace it), an Applications menu (favourite apps,
+  Force Quit, System Monitor and the background apps) and a Places menu
+  (bookmarks and removable devices with an eject button). Applications can
+  open the app grid instead, and Places the file manager.
 
 - **Dock** (done): the apps open on the current workspace, centred at the
   bottom of the screen on a transparent background, with a 2×2 grid of small

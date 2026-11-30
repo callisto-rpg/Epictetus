@@ -5,8 +5,9 @@
  * Top bar: hidden on the desktop, shown in the overview (uncovered by the
  * shrinking workspace), and revealed on demand by a three-finger swipe down,
  * a keyboard shortcut or pressure against the top edge. A revealed bar hides
- * again after a delay. Pulling on past the revealed bar unrolls Quick
- * Settings under the finger; a three-finger swipe up rolls it back up.
+ * again after a delay. Pulling on past the revealed bar unrolls a menu
+ * (topbar-swipe-menu) under the finger; a three-finger swipe up rolls any
+ * open top bar menu back up.
  *
  * Sources: Hide Top Bar (see panelController.js and CREDITS.md).
  */
@@ -16,7 +17,9 @@ import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
+import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {Feature} from '../../core/feature.js';
 import {MenuUnroll} from './menuUnroll.js';
@@ -37,6 +40,13 @@ const MENU_SPAN = 1.3;
 const MENU_KEEP = 0.5;
 /** Release at or past this progress keeps the panel shown. */
 const OPEN_PROGRESS = 0.5;
+/** topbar-swipe-menu value → Main.panel.statusArea role. */
+const SWIPE_MENUS = Object.freeze({
+    applications: 'epictetus-applications',
+    places: 'epictetus-places',
+    calendar: 'dateMenu',
+    system: 'quickSettings',
+});
 
 export default class TopBarFeature extends Feature {
     /** @type {PanelController | null} */
@@ -57,6 +67,12 @@ export default class TopBarFeature extends Feature {
     _unroll = null;
     /** Touchpad events go to the menu's grab while it unrolls. */
     _menuEvents = new SignalTracker();
+    /** The open top bar menu's touchpad events, for the roll-up. */
+    _rollUpEvents = new SignalTracker();
+    /** @type {PopupMenu.PopupMenu | null} the menu the roll-up follows */
+    _rollUpMenu = null;
+    /** @type {InjectionManager | null} */
+    _injections = null;
 
     enable() {
         this._panel = new PanelController(this.settings.get_double('topbar-hide-delay'));
@@ -78,28 +94,38 @@ export default class TopBarFeature extends Feature {
             this._gesture.handleEvent(event),
         );
 
-        // The open menu's modal grab sends it the touchpad events.
-        const menu = Main.panel.statusArea.quickSettings?.menu;
         this._rollUpGesture = new VerticalSwipeGesture({
             up: true,
             canBegin: () =>
                 this.settings.get_boolean('topbar-gesture-enabled') &&
-                menu.isOpen &&
+                !!this._rollUpMenu?.isOpen &&
                 !this._unroll?.active,
             naturalScroll,
-            onBegin: () => this._onRollUpBegin(menu),
+            onBegin: () => this._onRollUpBegin(this._rollUpMenu),
             onUpdate: distance => {
                 if (this._unroll?.active)
                     this._unroll.progress = 1 - distance / (SWIPE_DISTANCE * MENU_SPAN);
             },
             onEnd: () => this._onRollUpEnd(),
         });
-        if (menu)
-            this.signals.connect(
-                menu.actor,
-                'captured-event::touchpad',
-                (_actor, event) => this._rollUpGesture.handleEvent(event),
-            );
+        // An open menu's modal grab sends it the touchpad events, and
+        // nothing signals which menu opens: follow PopupMenu.open().
+        this._injections = new InjectionManager();
+        const feature = this;
+        this._injections.overrideMethod(
+            PopupMenu.PopupMenu.prototype,
+            'open',
+            original =>
+                /**
+                 * @this {PopupMenu.PopupMenu}
+                 * @param {...any} args
+                 */
+                function (...args) {
+                    original.apply(this, args);
+                    feature._followOpenMenu(this);
+                },
+        );
+        this._followOpenMenu(Main.panel.menuManager.activeMenu);
 
         this._pressureEdge = new PressureEdge(St.Side.TOP, () => {
             if (this._canReveal()) this._reveal('pressure');
@@ -126,6 +152,10 @@ export default class TopBarFeature extends Feature {
     }
 
     disable() {
+        this._injections?.clear();
+        this._injections = null;
+        this._rollUpEvents.disconnectAll();
+        this._rollUpMenu = null;
         this._menuEvents.disconnectAll();
         this._unroll?.destroy();
         this._unroll = null;
@@ -178,7 +208,7 @@ export default class TopBarFeature extends Feature {
     _onSwipeEnd() {
         this._menuEvents.disconnectAll();
         if (this._unroll?.active && this._unroll.progress >= MENU_KEEP) {
-            this.debug('swipe: quick settings');
+            this.debug('swipe: unrolled menu');
             this._unroll.unroll();
             this._panel.reveal();
             return;
@@ -198,16 +228,51 @@ export default class TopBarFeature extends Feature {
     _onRollUpEnd() {
         if (!this._unroll?.active) return;
         if (this._unroll.progress < MENU_KEEP) {
-            this.debug('swipe: roll up quick settings');
+            this.debug('swipe: roll up menu');
             this._unroll.rollUp();
         } else {
             this._unroll.unroll();
         }
     }
 
+    /**
+     * Let the roll-up take the touchpad events of `menu` while it is the
+     * open top bar menu.
+     *
+     * @param {PopupMenu.PopupMenu | null} menu
+     */
+    _followOpenMenu(menu) {
+        if (!menu?.isOpen || menu === this._rollUpMenu) return;
+        if (Main.panel.menuManager.activeMenu !== menu) return;
+        this._rollUpEvents.disconnectAll();
+        this._rollUpMenu = menu;
+        this._rollUpEvents.connect(
+            menu.actor,
+            'captured-event::touchpad',
+            (_actor, event) => this._rollUpGesture.handleEvent(event),
+        );
+        this._rollUpEvents.connect(menu, 'open-state-changed', (_menu, open) => {
+            if (open) return;
+            this._rollUpEvents.disconnectAll();
+            this._rollUpMenu = null;
+        });
+        this._rollUpEvents.connect(menu.actor, 'destroy', () => {
+            this._rollUpEvents.disconnectAll();
+            this._rollUpMenu = null;
+        });
+    }
+
+    /** @returns {PopupMenu.PopupMenu | null} the menu the swipe unrolls */
+    _swipeMenu() {
+        const role = SWIPE_MENUS[this.settings.get_string('topbar-swipe-menu')];
+        const menu = role && Main.panel.statusArea[role]?.menu;
+        // An Epictetus button set to an action has a dummy menu.
+        return menu instanceof PopupMenu.PopupMenu ? menu : null;
+    }
+
     _openMenu() {
         this._menuTried = true;
-        const menu = Main.panel.statusArea.quickSettings?.menu;
+        const menu = this._swipeMenu();
         if (!menu) return;
         this._unroll?.destroy();
         this._unroll = new MenuUnroll(menu);

@@ -71,6 +71,8 @@ EpictetusPreferences.fillPreferencesWindow(window)
            (prefs/choiceRow.js):  combo row for string keys with <choices>
   Overview (prefs/overviewPage.js): at login, on an empty workspace;
                                    sensitive ← overview-enabled
+  Top bar  > Epictetus Menu group:  panelmenu-* rows, logo file chooser
+                                   (Gtk.FileDialog); sensitive ← panelmenu-enabled
 ```
 
 Feature switches live on Main. Each implemented feature gets its own tab whose
@@ -112,18 +114,26 @@ core/pressureEdge.js  PressureBarrier + Meta.Barrier on the top (or bottom) edge
   after 8 units, before the shell's own trackers (16), so a down swipe never
   reaches the overview tracker and other swipes are untouched. Progress =
   distance / 300; release ≥ 0.5 keeps the bar.
-- **Unroll** = pulling on past 1.2 opens Quick Settings with no animation and
-  unrolls it under the finger (fully at 2.5): `MenuUnroll` clips the menu
-  actor below an edge that carries a paper roll (an actor with the
-  `popup-menu-content` class, so it has the menu's colours, sized and placed
-  in a `BEFORE_REDRAW` later after allocation changes). The menu's modal grab
-  takes the rest of the swipe from the stage, so the gesture also listens on
-  `captured-event::touchpad` of the menu actor. Release at half unrolled or
-  more finishes the unroll; less rolls it back up and closes it.
-- **Roll-up** = a second `VerticalSwipeGesture` (`up: true`) on the Quick
-  Settings menu actor, active while the menu is open and not unrolling.
-  `MenuUnroll.hold()` takes the open menu at progress 1; the swipe lowers it
-  over the unroll's span, and the same release rule applies.
+- **Unroll** = pulling on past 1.2 opens the menu chosen in
+  `topbar-swipe-menu` (none, the Epictetus Applications or Places menu,
+  the calendar `dateMenu`, Quick Settings `quickSettings`; default calendar)
+  with no animation and unrolls it under the finger (fully at 2.5). An
+  Epictetus button that is hidden or set to an action (dummy menu) opens
+  nothing. `MenuUnroll` clips the menu actor below an edge that carries a
+  paper roll (an actor with the `popup-menu-content` class, so it has the
+  menu's colours, sized and placed in a `BEFORE_REDRAW` later after
+  allocation changes). The menu's modal grab takes the rest of the swipe
+  from the stage, so the gesture also listens on `captured-event::touchpad`
+  of the menu actor. Release at half unrolled or more finishes the unroll;
+  less rolls it back up and closes it.
+- **Roll-up** = a second `VerticalSwipeGesture` (`up: true`) on the open top
+  bar menu, whatever `topbar-swipe-menu` says (also `none`), while it is not
+  unrolling. Nothing signals a menu opening, so `PopupMenu.prototype.open`
+  is wrapped (`InjectionManager`): when the opened menu is
+  `Main.panel.menuManager.activeMenu`, the gesture listens on its actor
+  (the grab) until it closes. `MenuUnroll.hold()` takes the open menu at
+  progress 1; the swipe lowers it over the unroll's span, and the same
+  release rule applies.
 - **Super+S / Super+V** (`Panel.toggleQuickSettings` / `toggleCalendar`) are
   wrapped with `InjectionManager` so a hidden panel is shown before its menu
   opens.
@@ -277,6 +287,34 @@ features/overview/
   `Main.overview.show()` if the overview is hidden, the action mode is NORMAL
   and the workspace has no window other than skip-taskbar or all-workspaces
   ones.
+
+## Epictetus menu feature
+
+```
+features/panelMenu/
+  index.js            PanelMenuFeature: builds the buttons from the settings
+  panelButton.js      PanelButton: label or icon; a menu, or an action on click
+  applicationsMenu.js favourites grid, Force Quit, System Monitor, background apps
+  backgroundApps.js   BackgroundAppsSection (D-Bus list), QuickSettingsBackgroundApps
+                      (hides Quick Settings' toggle)
+  placesMenu.js       bookmarks + MountMenuItems
+  selection.js        SelectionWindow: force quit pick (MIT, from Logo Menu)
+icons/EpictetusLogo.png  default logo
+```
+
+- Buttons are `PanelMenu.Button`s added with `Main.panel.addToStatusArea`
+  (roles `epictetus-overview`, `-applications`, `-places`) at indices 0–2
+  of the left box, so they come before Activities. Any `panelmenu-*` change
+  destroys and rebuilds all of them.
+- An action button has no menu (`dontCreateMenu`), so `PanelMenu.Button`'s
+  click gesture is off; it adds its own `Clutter.ClickGesture` and handles
+  Return/space.
+- The background apps toggle is found at
+  `Main.panel.statusArea.quickSettings._backgroundApps.quickSettingsItems[0]`;
+  its `_syncVisibility` is overridden on the instance to keep it hidden, and
+  restored (then re-run) when the menu goes.
+- A menu with no visible item doesn't open, so Places starts with "No
+  Bookmarks" until the asynchronous read finishes.
 
 ## Tests
 

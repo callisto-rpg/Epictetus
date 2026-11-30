@@ -45,6 +45,11 @@ export function buildMainPage(prefs, settings) {
             _('Hide the top bar on the desktop and reveal it on demand.'),
         ],
         [
+            'panelmenu-enabled',
+            _('Epictetus menu'),
+            _('Overview, Applications and Places buttons at the left of the top bar.'),
+        ],
+        [
             'dock-enabled',
             _('Dock'),
             _(

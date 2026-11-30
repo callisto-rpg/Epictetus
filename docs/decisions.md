@@ -382,3 +382,69 @@ Design choices:
   icons. The overview's hidden dash still holds the app grid state, so the
   button mirrors `Main.overview.dash.showAppsButton` and toggles it in the
   overview; on the desktop it runs `Main.overview.showApps()`.
+
+## 15. Epictetus menu (v1), 2026-11-30
+
+User requirements: at the left of the top bar, "[logo] Applications Places".
+The logo (`LogoDarkBG.png` from the Callisto project) opens the overview and
+can be replaced in the Top bar tab. Applications shows the favourite apps as a
+grid ("No Favorites" when there are none), "Force Quit App", "System Monitor"
+and the background apps, moved out of the system menu (they stay there when
+the Applications menu is off). Places shows the bookmarks, a separator and
+the mounted devices with an eject button. Settings in Top bar > "Epictetus
+Menu": show the overview button, show Applications (menu or app grid), show
+Places (menu or file manager); everything on and in menu mode by default.
+
+Design choices:
+
+- **Its own feature** (`panelMenu`, `panelmenu-*` keys) with a switch in Main,
+  **on by default** as the buttons were asked to be. It works with or without
+  the top bar tweaks.
+- **The logo file is `icons/EpictetusLogo.png`**: the request said
+  "EpictatusLogo.png", read as a typo.
+- **Activities is left alone**: GNOME's workspace indicator stays after
+  Places. Logo Menu hides it; that was not asked.
+- **License**: Logo Menu is GPL-2.0 with no "or later", which can't be mixed
+  into GPL-3.0 files, so its panel button and menu were rewritten from the
+  shell's APIs (credited as "inspired by"). Its `selection.js` is MIT and
+  was copied for Force Quit.
+- **Background apps** come from the same D-Bus service the shell uses
+  (`org.freedesktop.background.Monitor`), as a section that only shows when
+  there are any. Quick Settings' own toggle is hidden by replacing its
+  `_syncVisibility` on the instance (private API, `InjectionManager`) only
+  while the Applications button shows its menu; app grid mode, hiding
+  Applications or turning the feature off gives it back.
+- **System Monitor** opens the first installed of GNOME System Monitor,
+  Resources or Mission Center; the item hides when none is installed.
+- **Favourites**: a 4-column grid of 48 px icons with names; a click
+  activates the app (focuses it if running), like the dash.
+- **Places**: the GTK bookmarks (`~/.config/gtk-3.0/bookmarks`) are read
+  again each time the menu opens (no file monitor); "No Bookmarks" when
+  there are none. Devices are Removable Drive Menu's: mounts that can be
+  ejected or unmounted and are not network shares, followed live. The
+  separator only shows with devices. "Opens the file manager" opens the home
+  folder with the default handler.
+- The overview button respects `shouldToggleByCornerOrButton()`, as the
+  Activities button and the corners do; Applications in app grid mode uses
+  the corners' app grid toggle.
+
+## 16. Menu for the extended swipe (v1), 2026-11-30
+
+User requirements: a Top bar setting "On extended swipe, open:" with
+Disabled, Applications, Places, Calendar & Notifications (default) and
+System. A swipe up closes whichever menu is open, whatever the setting, even
+when disabled.
+
+Design choices:
+
+- The row sits under "Touchpad swipe" and is insensitive while the swipe is
+  off. The swipe up still needs the touchpad swipe switch: "even when
+  disabled" was read as the dropdown's "Disabled".
+- "Whichever is open" covers every top bar menu, not just the four choices
+  (an indicator of another extension too), since the roll-up follows
+  `menuManager.activeMenu`.
+- Applications and Places are the Epictetus menu's. If that button is
+  hidden, set to its action (app grid, file manager) or the Epictetus menu
+  is off, the extended swipe only reveals the bar, as with "Disabled".
+- The default moves from Quick Settings (§14 and before) to the calendar, as
+  asked.

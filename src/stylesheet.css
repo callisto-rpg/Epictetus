@@ -70,3 +70,34 @@
 #epictetus-dock .epictetus-dock-workspace-more {
     color: rgba(255, 255, 255, 0.9);
 }
+
+/* Epictetus menu: logo, Applications and Places at the left of the top bar. */
+.epictetus-panel-logo {
+    icon-size: 20px;
+}
+
+.epictetus-favorites-item {
+    padding: 6px;
+}
+
+.epictetus-favorite {
+    width: 84px;
+    padding: 8px 4px;
+    border-radius: 12px;
+    font-size: 9pt;
+}
+
+.epictetus-favorite:hover,
+.epictetus-favorite:focus {
+    background-color: rgba(128, 128, 128, 0.25);
+}
+
+.epictetus-mount-item {
+    spacing: 12px;
+}
+
+.epictetus-mount-item .button {
+    border-radius: 99px;
+    padding: 3px;
+    min-height: auto;
+}
