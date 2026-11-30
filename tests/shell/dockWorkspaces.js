@@ -9,6 +9,7 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
+import * as Dash from 'resource:///org/gnome/shell/ui/dash.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 
@@ -52,11 +53,15 @@ const visibleChildren = () =>
     dock()
         .get_children()
         .filter(c => c.visible && !c.animatingOut);
-/** @returns {string} e.g. "N|A|N": N = "+", G = workspace grid, A = app, | = separator */
+/**
+ * @returns {string} e.g. "N|A|N": N = "+", G = workspace grid, A = app,
+ *   S = app grid button, | = separator
+ */
 const order = () =>
     visibleChildren()
         .map(c => {
             if (isGrid(c)) return labelOf(c) === 'New workspace' ? 'N' : 'G';
+            if (c instanceof Dash.ShowAppsIcon) return 'S';
             return c.child?.app ? 'A' : '|';
         })
         .join('');
@@ -156,6 +161,28 @@ export async function run() {
     settings.set_boolean('dock-new-workspace-buttons', true);
     await waitFor(() => order() === 'N|A|N', 'back');
 
+    step('app grid button on an empty workspace');
+    manager().get_workspace_by_index(1).activate(global.get_current_time());
+    await waitFor(() => settled() && order() === 'NG|S', `NG|S (${order()})`);
+    settings.set_boolean('dock-app-grid-button', false);
+    await waitFor(() => order() === 'NG|', `button off (${order()})`);
+    settings.set_boolean('dock-app-grid-button', true);
+    await waitFor(() => order() === 'NG|S', 'button back');
+    const showApps = visibleChildren().find(c => c instanceof Dash.ShowAppsIcon);
+    await waitFor(() => showApps.scale_x === 1, 'button grown in');
+    await clickOn(showApps, Clutter.BUTTON_PRIMARY);
+    await waitFor(
+        () => Main.overview.visible && Main.overview.dash.showAppsButton.checked,
+        'click opens the app grid',
+    );
+    await waitFor(() => showApps.toggleButton.checked, 'button checked in the app grid');
+    Main.overview.hide();
+    await waitFor(() => !Main.overview.visible, 'overview hidden');
+    await waitFor(() => !showApps.toggleButton.checked, 'button unchecked');
+    manager().get_workspace_by_index(0).activate(global.get_current_time());
+    await waitFor(() => settled() && order() === 'N|A|N', 'back on the app workspace');
+    await parkPointer();
+
     step('tooltips off: no label on hover');
     await hover(grids()[1]);
     await Scripting.sleep(400);
@@ -179,7 +206,7 @@ export async function run() {
         'new empty first workspace, active',
     );
     await waitFor(settled, 'switch done');
-    await waitFor(() => order() === 'N||GN', `N||GN (${order()})`);
+    await waitFor(() => order() === 'N|S|GN', `N|S|GN (${order()})`);
     assert(labelOf(grids()[1]) === 'Workspace 2', 'default name');
 
     step('right click does nothing while naming is off');
@@ -224,7 +251,7 @@ export async function run() {
 
     step('an empty name gives the default back');
     await waitFor(settled, 'switch done');
-    await waitFor(() => order() === 'N||GN', `N||GN (${order()})`);
+    await waitFor(() => order() === 'N|S|GN', `N|S|GN (${order()})`);
     await clickOn(grids()[1].child, Clutter.BUTTON_SECONDARY);
     await waitFor(entryFocused, 'name entry focused');
     await type([Clutter.KEY_BackSpace, Clutter.KEY_Return]);

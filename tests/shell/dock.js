@@ -8,6 +8,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 
+import * as Dash from 'resource:///org/gnome/shell/ui/dash.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 
@@ -73,6 +74,7 @@ const dockOrder = () =>
         .filter(c => c.visible && !c.animatingOut)
         .map(c => {
             if (isGrid(c)) return 'G';
+            if (c instanceof Dash.ShowAppsIcon) return 'S';
             return c.child?.app ? 'A' : '|';
         });
 const appNames = () => items().map(i => i.child.app.get_name());
@@ -321,7 +323,7 @@ export async function run() {
     content = gridContent(grids()[0]);
     assert(!isPlus(content[0]), 'grid shows the app icon');
     assert(
-        dockOrder().join('') === '|G',
+        dockOrder().join('') === 'S|G',
         `order with an empty workspace: ${dockOrder()}`,
     );
 

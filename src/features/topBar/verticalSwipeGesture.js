@@ -13,7 +13,7 @@ export const SWIPE_DISTANCE = 300;
 
 /**
  * The shell's touchpad trackers pick a direction after 16 units. Deciding
- * earlier lets a down swipe be consumed before the overview tracker begins,
+ * earlier lets a swipe be consumed before the overview tracker begins,
  * while every other swipe reaches the shell untouched.
  */
 const DECIDE_DISTANCE = 8;
@@ -26,31 +26,32 @@ const State = Object.freeze({
 });
 
 /**
- * @typedef {object} SwipeDownCallbacks
+ * @typedef {object} VerticalSwipeOptions
+ * @property {boolean} [up] - follow a swipe up instead of down
  * @property {() => boolean} canBegin - checked once at the start of a swipe
  * @property {() => boolean} naturalScroll - the touchpad natural-scroll setting
  * @property {() => void} onBegin
- * @property {(distance: number) => void} onUpdate - distance pulled down so far
- *   (negative after pulling back up past the start)
+ * @property {(distance: number) => void} onUpdate - distance swiped so far
+ *   (negative after going back past the start)
  * @property {() => void} onEnd
  */
 
 /**
- * Three-finger touchpad swipe in the direction opposite to opening the
- * overview (fingers moving down with natural scrolling).
+ * Three-finger vertical touchpad swipe. Down is the direction opposite to
+ * opening the overview (fingers moving down with natural scrolling).
  *
  * Feed it touchpad events from a `captured-event::touchpad` handler on the
  * stage; handleEvent() returns whether the event was consumed.
  */
-export class SwipeDownGesture {
-    /** @type {SwipeDownCallbacks} */
+export class VerticalSwipeGesture {
+    /** @type {VerticalSwipeOptions} */
     #callbacks;
     #state = State.NONE;
     #sign = 1;
     #crossAxis = 0;
     #distance = 0;
 
-    /** @param {SwipeDownCallbacks} callbacks */
+    /** @param {VerticalSwipeOptions} callbacks */
     constructor(callbacks) {
         this.#callbacks = callbacks;
     }
@@ -93,7 +94,9 @@ export class SwipeDownGesture {
             this.#distance = 0;
             // The overview opens for positive (natural-scroll adjusted) dy;
             // pulling down is the other direction.
-            this.#sign = this.#callbacks.naturalScroll() ? 1 : -1;
+            this.#sign =
+                (this.#callbacks.naturalScroll() ? 1 : -1) *
+                (this.#callbacks.up ? -1 : 1);
         }
 
         const [dx, dy] = event.get_gesture_motion_delta_unaccelerated();

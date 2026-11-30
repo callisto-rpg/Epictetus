@@ -331,6 +331,11 @@
       <summary>Show new workspace buttons</summary>
       <description>A “+” at each end of the dock that makes a new workspace (dynamic workspaces only).</description>
     </key>
+    <key name="dock-app-grid-button" type="b">
+      <default>true</default>
+      <summary>Show the app grid button on an empty workspace</summary>
+      <description>The dock shows a button that opens the app grid while the active workspace has no windows.</description>
+    </key>
     <key name="dock-tooltips" type="b">
       <default>false</default>
       <summary>Show the names of apps and workspaces on hover</summary>

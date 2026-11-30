@@ -6,7 +6,7 @@
  * shrinking workspace), and revealed on demand by a three-finger swipe down,
  * a keyboard shortcut or pressure against the top edge. A revealed bar hides
  * again after a delay. Pulling on past the revealed bar unrolls Quick
- * Settings under the finger.
+ * Settings under the finger; a three-finger swipe up rolls it back up.
  *
  * Sources: Hide Top Bar (see panelController.js and CREDITS.md).
  */
@@ -23,7 +23,7 @@ import {MenuUnroll} from './menuUnroll.js';
 import {PanelController} from './panelController.js';
 import {PressureEdge} from '../../core/pressureEdge.js';
 import {SignalTracker} from '../../core/signalTracker.js';
-import {SWIPE_DISTANCE, SwipeDownGesture} from './swipeDownGesture.js';
+import {SWIPE_DISTANCE, VerticalSwipeGesture} from './verticalSwipeGesture.js';
 
 const SHORTCUT_KEY = 'topbar-shortcut';
 /**
@@ -41,8 +41,10 @@ const OPEN_PROGRESS = 0.5;
 export default class TopBarFeature extends Feature {
     /** @type {PanelController | null} */
     _panel = null;
-    /** @type {SwipeDownGesture | null} */
+    /** @type {VerticalSwipeGesture | null} */
     _gesture = null;
+    /** @type {VerticalSwipeGesture | null} rolls up the open Quick Settings */
+    _rollUpGesture = null;
     /** @type {PressureEdge | null} */
     _pressureEdge = null;
     /** @type {Gio.Settings | null} */
@@ -63,10 +65,11 @@ export default class TopBarFeature extends Feature {
         this._touchpadSettings = new Gio.Settings({
             schema_id: 'org.gnome.desktop.peripherals.touchpad',
         });
-        this._gesture = new SwipeDownGesture({
+        const naturalScroll = () => this._touchpadSettings.get_boolean('natural-scroll');
+        this._gesture = new VerticalSwipeGesture({
             canBegin: () =>
                 this.settings.get_boolean('topbar-gesture-enabled') && this._canReveal(),
-            naturalScroll: () => this._touchpadSettings.get_boolean('natural-scroll'),
+            naturalScroll,
             onBegin: () => this._onSwipeBegin(),
             onUpdate: distance => this._onSwipeUpdate(distance),
             onEnd: () => this._onSwipeEnd(),
@@ -74,6 +77,29 @@ export default class TopBarFeature extends Feature {
         this.signals.connect(global.stage, 'captured-event::touchpad', (_stage, event) =>
             this._gesture.handleEvent(event),
         );
+
+        // The open menu's modal grab sends it the touchpad events.
+        const menu = Main.panel.statusArea.quickSettings?.menu;
+        this._rollUpGesture = new VerticalSwipeGesture({
+            up: true,
+            canBegin: () =>
+                this.settings.get_boolean('topbar-gesture-enabled') &&
+                menu.isOpen &&
+                !this._unroll?.active,
+            naturalScroll,
+            onBegin: () => this._onRollUpBegin(menu),
+            onUpdate: distance => {
+                if (this._unroll?.active)
+                    this._unroll.progress = 1 - distance / (SWIPE_DISTANCE * MENU_SPAN);
+            },
+            onEnd: () => this._onRollUpEnd(),
+        });
+        if (menu)
+            this.signals.connect(
+                menu.actor,
+                'captured-event::touchpad',
+                (_actor, event) => this._rollUpGesture.handleEvent(event),
+            );
 
         this._pressureEdge = new PressureEdge(St.Side.TOP, () => {
             if (this._canReveal()) this._reveal('pressure');
@@ -109,6 +135,7 @@ export default class TopBarFeature extends Feature {
         this._pressureEdge = null;
         this._panel = null;
         this._gesture = null;
+        this._rollUpGesture = null;
         this._touchpadSettings = null;
         this.debug('disabled');
     }
@@ -159,6 +186,23 @@ export default class TopBarFeature extends Feature {
         if (this._unroll?.active) this._unroll.rollUp();
         if (this._dragProgress >= OPEN_PROGRESS) this._reveal('swipe');
         else this._panel.conceal();
+    }
+
+    /** @param {import('resource:///org/gnome/shell/ui/popupMenu.js').PopupMenu} menu */
+    _onRollUpBegin(menu) {
+        this._unroll?.destroy();
+        this._unroll = new MenuUnroll(menu);
+        if (!this._unroll.hold()) this._unroll = null;
+    }
+
+    _onRollUpEnd() {
+        if (!this._unroll?.active) return;
+        if (this._unroll.progress < MENU_KEEP) {
+            this.debug('swipe: roll up quick settings');
+            this._unroll.rollUp();
+        } else {
+            this._unroll.unroll();
+        }
     }
 
     _openMenu() {

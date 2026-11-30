@@ -91,7 +91,7 @@ and the schema XML). New top-level dirs under `src/` must be added to
 features/topBar/
   index.js            TopBarFeature: wires triggers to the controller, settings
   panelController.js  panel position, strut, styles, auto-hide, overview, menus
-  swipeDownGesture.js touchpad state machine (no Shell imports, unit-tested)
+  verticalSwipeGesture.js touchpad state machine (no Shell imports, unit-tested)
   menuUnroll.js       Quick Settings unrolled by the swipe (clip + paper roll)
 core/pressureEdge.js  PressureBarrier + Meta.Barrier on the top (or bottom) edge,
                       shared with the dock
@@ -120,6 +120,10 @@ core/pressureEdge.js  PressureBarrier + Meta.Barrier on the top (or bottom) edge
   takes the rest of the swipe from the stage, so the gesture also listens on
   `captured-event::touchpad` of the menu actor. Release at half unrolled or
   more finishes the unroll; less rolls it back up and closes it.
+- **Roll-up** = a second `VerticalSwipeGesture` (`up: true`) on the Quick
+  Settings menu actor, active while the menu is open and not unrolling.
+  `MenuUnroll.hold()` takes the open menu at progress 1; the swipe lowers it
+  over the unroll's span, and the same release rule applies.
 - **Super+S / Super+V** (`Panel.toggleQuickSettings` / `toggleCalendar`) are
   wrapped with `InjectionManager` so a hidden panel is shown before its menu
   opens.
@@ -177,6 +181,10 @@ features/dock/
   and activates workspace 0. The right "+" is the grid of the trailing empty
   workspace the shell always keeps; it is hidden when the option is off.
   Both are labelled "New workspace" and have no rename menu.
+- **App grid button** (`dock-app-grid-button`): the shell's `ShowAppsIcon`
+  in place of the app icons while the active workspace has none. Its
+  `checked` follows the hidden overview dash's `showAppsButton`; a click
+  toggles that button in the overview, or opens the overview on the app grid.
 - **Tooltips** (`dock-tooltips`): the items' hover labels (apps and grids)
   only show when on.
 - **Names** (`dock-workspace-names`, needs tooltips): `WorkspaceNames` reads
