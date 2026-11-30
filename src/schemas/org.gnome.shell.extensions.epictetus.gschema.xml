@@ -13,7 +13,7 @@
 
     <!-- Top bar -->
     <key name="topbar-enabled" type="b">
-      <default>false</default>
+      <default>true</default>
       <summary>Enable the top bar feature</summary>
       <description>Hide the top bar on the desktop and show it in the overview.</description>
     </key>
@@ -56,7 +56,7 @@
       <summary>Seconds the revealed top bar stays before hiding</summary>
     </key>
     <key name="topbar-hide-workspace-switcher" type="b">
-      <default>false</default>
+      <default>true</default>
       <summary>Hide the workspace switcher button</summary>
       <description>The workspace dots at the left of the top bar, which open the overview.</description>
     </key>
@@ -108,7 +108,7 @@
       corner is GNOME's own hot corner, so it has no key.
     -->
     <key name="corners-enabled" type="b">
-      <default>false</default>
+      <default>true</default>
       <summary>Enable the hot corners feature</summary>
     </key>
     <key name="corners-top-left-left-click" type="s">
@@ -354,7 +354,7 @@
 
     <!-- Dock -->
     <key name="dock-enabled" type="b">
-      <default>false</default>
+      <default>true</default>
       <summary>Enable the dock feature</summary>
     </key>
     <key name="dock-visibility" type="s">
@@ -417,7 +417,7 @@
 
     <!-- Overview -->
     <key name="overview-enabled" type="b">
-      <default>false</default>
+      <default>true</default>
       <summary>Enable the overview tweaks</summary>
     </key>
     <key name="overview-on-startup" type="b">
@@ -432,7 +432,7 @@
 
     <!-- Shell styling -->
     <key name="shellstyle-enabled" type="b">
-      <default>false</default>
+      <default>true</default>
       <summary>Enable the shell styling</summary>
     </key>
     <key name="shellstyle-blur" type="b">
@@ -442,13 +442,13 @@
     </key>
     <key name="shellstyle-blur-radius" type="i">
       <range min="5" max="100"/>
-      <default>40</default>
+      <default>24</default>
       <summary>Overview background blur radius</summary>
       <description>In pixels, reached once the overview is fully open.</description>
     </key>
     <key name="shellstyle-darken" type="i">
       <range min="0" max="90"/>
-      <default>0</default>
+      <default>48</default>
       <summary>Darken the overview background</summary>
       <description>In percent, reached once the overview is fully open.</description>
     </key>
@@ -459,19 +459,24 @@
     </key>
     <key name="shellstyle-glass-blur-radius" type="i">
       <range min="5" max="150"/>
-      <default>90</default>
+      <default>96</default>
       <summary>Glass workspaces blur radius</summary>
       <description>In pixels, the blur of the wallpaper seen through the glass panels.</description>
     </key>
     <key name="shellstyle-glass-tint" type="b">
-      <default>true</default>
+      <default>false</default>
       <summary>Tint the glass workspaces</summary>
       <description>Lighten the glass panels. Their edge stays.</description>
     </key>
     <key name="shellstyle-glass-app-folders" type="b">
-      <default>false</default>
+      <default>true</default>
       <summary>Glass app folders</summary>
       <description>With glass workspaces, the app grid's folders and the open folder are glass panels too.</description>
+    </key>
+    <key name="shellstyle-glass-search" type="b">
+      <default>true</default>
+      <summary>Glass search</summary>
+      <description>With glass workspaces, the overview's search bar (darkened), its hovered results and its result cards are glass panels too.</description>
     </key>
 
   </schema>

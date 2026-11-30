@@ -4,7 +4,8 @@
 /*
  * Shell styling: in the overview the wallpaper stays in place, blurred
  * (shellstyle-blur), and workspaces become glass panels over it
- * (shellstyle-glass-workspaces). The dock's workspace buttons can be glass
+ * (shellstyle-glass-workspaces), as can the app folders and the search
+ * (shellstyle-glass-app-folders, shellstyle-glass-search). The dock's workspace buttons can be glass
  * too (dock-follow-overview-theme).
  */
 
@@ -43,6 +44,9 @@ export default class ShellStyleFeature extends Feature {
             this.#glass?.setFolders(
                 this.settings.get_boolean('shellstyle-glass-app-folders'),
             ),
+        );
+        this.onSettingsChanged(['shellstyle-glass-search'], () =>
+            this.#glass?.setSearch(this.settings.get_boolean('shellstyle-glass-search')),
         );
         this.onSettingsChanged(['dock-follow-overview-theme'], () =>
             this.#glass?.setDock(this.settings.get_boolean('dock-follow-overview-theme')),
@@ -85,6 +89,7 @@ export default class ShellStyleFeature extends Feature {
                 dark,
                 tinted: this.settings.get_boolean('shellstyle-glass-tint'),
                 folders: this.settings.get_boolean('shellstyle-glass-app-folders'),
+                search: this.settings.get_boolean('shellstyle-glass-search'),
                 dock: this.settings.get_boolean('dock-follow-overview-theme'),
             });
         }

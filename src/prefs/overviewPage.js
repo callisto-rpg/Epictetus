@@ -66,7 +66,7 @@ export function buildOverviewPage(settings) {
         styleGroup.add(row);
         if (key === 'shellstyle-blur')
             styleGroup.add(
-                blurLevelRow(settings, key, 'shellstyle-blur-radius', [5, 100, 40]),
+                blurLevelRow(settings, key, 'shellstyle-blur-radius', [5, 100, 24]),
             );
     }
     styleGroup.add(darkenRow(settings));
@@ -75,7 +75,7 @@ export function buildOverviewPage(settings) {
             settings,
             'shellstyle-glass-workspaces',
             'shellstyle-glass-blur-radius',
-            [5, 150, 90],
+            [5, 150, 96],
         ),
     );
     const tintRow = new Adw.SwitchRow({
@@ -112,6 +112,25 @@ export function buildOverviewPage(settings) {
         Gio.SettingsBindFlags.GET,
     );
     styleGroup.add(foldersRow);
+    const searchRow = new Adw.SwitchRow({
+        title: _('Apply effects to Dash search'),
+        subtitle: _(
+            'The search bar, hovered results and result cards are glass panels too. The search bar is darkened.',
+        ),
+    });
+    settings.bind(
+        'shellstyle-glass-search',
+        searchRow,
+        'active',
+        Gio.SettingsBindFlags.DEFAULT,
+    );
+    settings.bind(
+        'shellstyle-glass-workspaces',
+        searchRow,
+        'sensitive',
+        Gio.SettingsBindFlags.GET,
+    );
+    styleGroup.add(searchRow);
     page.add(styleGroup);
 
     return page;

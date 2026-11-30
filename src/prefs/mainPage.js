@@ -27,6 +27,34 @@ function linkRow(title, subtitle, uri) {
 }
 
 /**
+ * A row that resets every setting to its default, after confirmation.
+ *
+ * @param {Gio.Settings} settings
+ * @returns {Adw.ButtonRow}
+ */
+function resetRow(settings) {
+    const row = new Adw.ButtonRow({title: _('Reset to default')});
+    row.add_css_class('destructive-action');
+    row.connect('activated', () => {
+        const dialog = new Adw.AlertDialog({
+            heading: _('Reset all settings?'),
+            body: _('Every Epictetus setting goes back to its default.'),
+            close_response: 'cancel',
+            default_response: 'cancel',
+        });
+        dialog.add_response('cancel', _('Cancel'));
+        dialog.add_response('reset', _('Reset'));
+        dialog.set_response_appearance('reset', Adw.ResponseAppearance.DESTRUCTIVE);
+        dialog.connect('response', (_dialog, response) => {
+            if (response !== 'reset') return;
+            for (const key of settings.settings_schema.list_keys()) settings.reset(key);
+        });
+        dialog.present(row);
+    });
+    return row;
+}
+
+/**
  * @param {import('resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js').ExtensionPreferences} prefs
  * @param {Gio.Settings} settings
  * @returns {Adw.PreferencesPage}
@@ -79,6 +107,7 @@ export function buildMainPage(prefs, settings) {
         settings.bind(key, row, 'active', Gio.SettingsBindFlags.DEFAULT);
         featuresGroup.add(row);
     }
+    featuresGroup.add(resetRow(settings));
     page.add(featuresGroup);
 
     const debugGroup = new Adw.PreferencesGroup({title: _('Troubleshooting')});
