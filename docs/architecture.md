@@ -71,7 +71,9 @@ EpictetusPreferences.fillPreferencesWindow(window)
            (prefs/choiceRow.js):  combo row for string keys with <choices>
   Overview (prefs/overviewPage.js): at login, on an empty workspace;
                                    sensitive ← overview-enabled.
-                                   Epictetus Shell Styling group: blur, glass;
+                                   Epictetus Shell Styling group: expanders for
+                                   background (blur slider) and glass (blur,
+                                   tint, tint strength);
                                    sensitive ← shellstyle-enabled
   Top bar  > Epictetus Menu group:  panelmenu-* rows, logo file chooser
                                    (Gtk.FileDialog); sensitive ← panelmenu-enabled

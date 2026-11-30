@@ -149,6 +149,30 @@ export async function run() {
     await hideOverview();
     assert(blur.radius === 0, 'no blur once hidden');
 
+    step('blur and tint settings apply live');
+    const root = backdrop()[0];
+    settings.set_int('shellstyle-blur-radius', 70);
+    settings.set_int('shellstyle-glass-blur-radius', 120);
+    settings.set_int('shellstyle-glass-tint-strength', 250);
+    await Scripting.sleep(100);
+    assert(backdrop()[0] === root, 'not rebuilt by sliders');
+    await showOverview();
+    assert(blur.radius === 70, `backdrop radius follows (${blur.radius})`);
+    const frost = backdrop()[0].get_child_at_index(1).get_effects()[0];
+    assert(frost.radius === 120, `frost radius follows (${frost.radius})`);
+    await screenshot('strong-tint');
+    settings.set_boolean('shellstyle-glass-tint', false);
+    await Scripting.sleep(100);
+    await screenshot('no-tint');
+    await hideOverview();
+    for (const key of [
+        'shellstyle-blur-radius',
+        'shellstyle-glass-blur-radius',
+        'shellstyle-glass-tint',
+        'shellstyle-glass-tint-strength',
+    ])
+        settings.reset(key);
+
     step('blur only');
     settings.set_boolean('shellstyle-glass-workspaces', false);
     await Scripting.sleep(200);

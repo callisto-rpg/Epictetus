@@ -93,16 +93,19 @@ export class Glass {
     #frameId = 0;
     #backdrop;
     #tint;
+    #tintScale;
     #overview = Main.overview._overview._controls._stateAdjustment;
 
     /**
      * @param {import('./backdrop.js').Backdrop} backdrop
      * @param {object} params
      * @param {boolean} params.dark - dark colour scheme
+     * @param {number} params.tint - tint strength, 1 for the scheme's own
      */
-    constructor(backdrop, {dark}) {
+    constructor(backdrop, {dark, tint}) {
         this.#backdrop = backdrop;
         this.#tint = dark ? TINT.dark : TINT.light;
+        this.#tintScale = tint;
 
         const glass = this;
         this.#injections.overrideMethod(
@@ -165,6 +168,15 @@ export class Glass {
         actor.connect('destroy', () => this.#panels.delete(panel));
     }
 
+    /** @param {number} tint - tint strength, 1 for the scheme's own */
+    setTint(tint) {
+        this.#tintScale = tint;
+        for (const panel of this.#panels) {
+            panel.state = '';
+            panel.actor.queue_redraw();
+        }
+    }
+
     /** @param {boolean} track */
     #trackFrames(track) {
         if (track && !this.#frameId) {
@@ -210,7 +222,7 @@ export class Glass {
             width: width * sx,
             height: height * sy,
             radius: Math.min(radius, (width * sx) / 2, (height * sy) / 2),
-            tint: this.#tint.tint * progress,
+            tint: this.#tint.tint * this.#tintScale * progress,
             edge: this.#tint.edge * progress,
         });
     }

@@ -430,10 +430,33 @@
       <summary>Blur the overview background</summary>
       <description>In the overview, the wallpaper stays in place and is blurred and slightly dimmed.</description>
     </key>
+    <key name="shellstyle-blur-radius" type="i">
+      <range min="5" max="100"/>
+      <default>40</default>
+      <summary>Overview background blur radius</summary>
+      <description>In pixels, reached once the overview is fully open.</description>
+    </key>
     <key name="shellstyle-glass-workspaces" type="b">
       <default>true</default>
       <summary>Glass workspaces</summary>
       <description>In the overview, workspaces are frosted glass panels over the wallpaper, which stays in place.</description>
+    </key>
+    <key name="shellstyle-glass-blur-radius" type="i">
+      <range min="10" max="150"/>
+      <default>90</default>
+      <summary>Glass workspaces blur radius</summary>
+      <description>In pixels.</description>
+    </key>
+    <key name="shellstyle-glass-tint" type="b">
+      <default>true</default>
+      <summary>Tint the glass workspaces</summary>
+      <description>Lightens the glass panels. Their bright edge stays.</description>
+    </key>
+    <key name="shellstyle-glass-tint-strength" type="i">
+      <range min="0" max="300"/>
+      <default>100</default>
+      <summary>Glass workspaces tint strength</summary>
+      <description>In percent of the tint used by the colour scheme (light or dark).</description>
     </key>
 
   </schema>

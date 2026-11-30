@@ -20,8 +20,6 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {SignalTracker} from '../../core/signalTracker.js';
 
-const BLUR_RADIUS = 40;
-const FROST_RADIUS = 90;
 const BRIGHTNESS = Object.freeze({dark: 0.8, light: 0.9});
 
 /**
@@ -36,16 +34,22 @@ export class Backdrop {
     /** @type {MonitorLayers[]} */
     #monitors = [];
     #blur = /** @type {Shell.BlurEffect[]} */ ([]);
+    #frost = /** @type {Shell.BlurEffect[]} */ ([]);
+    #blurRadius = 0;
+    #adjustment = Main.overview._overview._controls._stateAdjustment;
     #brightness = BRIGHTNESS.dark;
     #root;
 
     /**
      * @param {object} params
      * @param {boolean} params.blur - blur the backdrop as the overview opens
+     * @param {number} params.blurRadius - backdrop blur once the overview is open
      * @param {boolean} params.frost - make the copies the glass panels use
+     * @param {number} params.frostRadius - blur of those copies
      * @param {boolean} params.dark - dark colour scheme
      */
-    constructor({blur, frost, dark}) {
+    constructor({blur, blurRadius, frost, frostRadius, dark}) {
+        this.#blurRadius = blurRadius;
         this.#brightness = dark ? BRIGHTNESS.dark : BRIGHTNESS.light;
         this.#root = new Clutter.Actor({name: 'epictetus-overview-backdrop'});
         Main.layoutManager.overviewGroup.insert_child_at_index(this.#root, 0);
@@ -61,24 +65,35 @@ export class Backdrop {
             let frostLayer = null;
             if (frost) {
                 frostLayer = this.#addLayer(monitor, managers);
-                frostLayer.add_effect(
-                    new Shell.BlurEffect({
-                        mode: Shell.BlurMode.ACTOR,
-                        radius: FROST_RADIUS,
-                    }),
-                );
+                const effect = new Shell.BlurEffect({
+                    mode: Shell.BlurMode.ACTOR,
+                    radius: frostRadius,
+                });
+                frostLayer.add_effect(effect);
+                this.#frost.push(effect);
                 frostLayer.hide();
             }
             this.#monitors.push({backdrop, frost: frostLayer, managers});
         }
 
         if (blur) {
-            const adjustment = Main.overview._overview._controls._stateAdjustment;
+            const adjustment = this.#adjustment;
             this.#signals.connect(adjustment, 'notify::value', () =>
                 this.#setProgress(adjustment.value),
             );
             this.#setProgress(adjustment.value);
         }
+    }
+
+    /** @param {number} radius */
+    setBlurRadius(radius) {
+        this.#blurRadius = radius;
+        this.#setProgress(this.#adjustment.value);
+    }
+
+    /** @param {number} radius */
+    setFrostRadius(radius) {
+        for (const effect of this.#frost) effect.radius = radius;
     }
 
     /**
@@ -107,7 +122,7 @@ export class Backdrop {
     /** @param {number} value - overview state, 0 (hidden) to 2 (app grid) */
     #setProgress(value) {
         const progress = Math.min(value, 1);
-        const radius = Math.round(BLUR_RADIUS * progress);
+        const radius = Math.round(this.#blurRadius * progress);
         const brightness = 1 - (1 - this.#brightness) * progress;
         for (const effect of this.#blur) {
             if (effect.radius !== radius) effect.radius = radius;
@@ -128,6 +143,7 @@ export class Backdrop {
         for (const {managers} of this.#monitors) for (const m of managers) m.destroy();
         this.#monitors = [];
         this.#blur = [];
+        this.#frost = [];
         this.#root.destroy();
     }
 }

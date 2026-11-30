@@ -25,6 +25,20 @@ export default class ShellStyleFeature extends Feature {
         this.onSettingsChanged(['shellstyle-blur', 'shellstyle-glass-workspaces'], () =>
             this.#rebuild(),
         );
+        this.onSettingsChanged(['shellstyle-blur-radius'], () =>
+            this.#backdrop?.setBlurRadius(
+                this.settings.get_int('shellstyle-blur-radius'),
+            ),
+        );
+        this.onSettingsChanged(['shellstyle-glass-blur-radius'], () =>
+            this.#backdrop?.setFrostRadius(
+                this.settings.get_int('shellstyle-glass-blur-radius'),
+            ),
+        );
+        this.onSettingsChanged(
+            ['shellstyle-glass-tint', 'shellstyle-glass-tint-strength'],
+            () => this.#glass?.setTint(this.#tint()),
+        );
         this.signals.connect(Main.layoutManager, 'monitors-changed', () =>
             this.#rebuild(),
         );
@@ -47,9 +61,21 @@ export default class ShellStyleFeature extends Feature {
         if (!blur && !glass) return;
 
         const dark = St.Settings.get().color_scheme === St.SystemColorScheme.PREFER_DARK;
-        this.#backdrop = new Backdrop({blur, frost: glass, dark});
-        if (glass) this.#glass = new Glass(this.#backdrop, {dark});
+        this.#backdrop = new Backdrop({
+            blur,
+            blurRadius: this.settings.get_int('shellstyle-blur-radius'),
+            frost: glass,
+            frostRadius: this.settings.get_int('shellstyle-glass-blur-radius'),
+            dark,
+        });
+        if (glass) this.#glass = new Glass(this.#backdrop, {dark, tint: this.#tint()});
         this.debug(`blur ${blur}, glass ${glass}`);
+    }
+
+    /** @returns {number} tint strength, 1 for the colour scheme's own */
+    #tint() {
+        if (!this.settings.get_boolean('shellstyle-glass-tint')) return 0;
+        return this.settings.get_int('shellstyle-glass-tint-strength') / 100;
     }
 
     #teardown() {

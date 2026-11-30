@@ -468,7 +468,12 @@ Answers to the questions asked before implementing:
 - Glass on the main and adjacent workspaces and on the app grid's workspace
   previews, not on the workspace minimap.
 - Light dim of the blurred backdrop (brightness 0.8 dark, 0.9 light).
-- Fixed values, no sliders.
+- Fixed values, no sliders. _Revised 2026-11-30:_ "Blur Shell" is now
+  "Shell background", with a blur slider; Glass Workspaces gets a blur
+  slider, a tint switch and a tint strength slider (percent of the light or
+  dark scheme's own tint; the edge highlight stays). Each option is an
+  expander row whose switch is the old boolean key. Sliders apply live,
+  without rebuilding the backdrop.
 - Every monitor, not just the primary (unlike §6.4).
 
 Design choices:
