@@ -42,6 +42,12 @@
     border-radius: 16px;
 }
 
+/* Yaru styles .dash-item-container icons for Ubuntu Dock: a square behind
+   the icon on hover and focus, under our rounded tile highlight. */
+#epictetus-dock .overview-tile .overview-icon {
+    background-color: transparent;
+}
+
 /* Dock: other workspaces, as 2×2 grids of small icons. */
 #epictetus-dock .epictetus-dock-separator {
     width: 1px;
