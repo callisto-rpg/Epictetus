@@ -239,6 +239,19 @@ export async function run() {
     await waitFor(hidden, 'panel hidden after the overview');
     assert(!box().has_clip, 'clip removed after the overview');
 
+    step('hide the workspace switcher');
+    const switcher = Main.panel.statusArea.activities.container;
+    assert(switcher.visible, 'workspace switcher shown by default');
+    settings.set_boolean('topbar-hide-workspace-switcher', true);
+    assert(!switcher.visible, 'workspace switcher hidden');
+    settings.set_boolean('topbar-enabled', false);
+    await waitFor(shown, 'feature off with the switcher hidden');
+    assert(switcher.visible, 'feature off: workspace switcher back');
+    settings.set_boolean('topbar-enabled', true);
+    await waitFor(() => !switcher.visible, 'feature on: switcher hidden again');
+    settings.reset('topbar-hide-workspace-switcher');
+    assert(switcher.visible, 'reset: workspace switcher shown');
+
     step('swipe gesture (fake touchpad events into a private feature instance)');
     settings.set_boolean('topbar-enabled', false);
     await waitFor(shown, 'feature off');

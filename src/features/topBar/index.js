@@ -145,6 +145,11 @@ export default class TopBarFeature extends Feature {
         this.onSettingsChanged(['topbar-shortcut-enabled'], () => this._syncShortcut());
         this._syncShortcut();
 
+        this.onSettingsChanged(['topbar-hide-workspace-switcher'], () =>
+            this._syncWorkspaceSwitcher(),
+        );
+        this._syncWorkspaceSwitcher();
+
         this.onSettingsChanged(['topbar-hide-delay'], () => {
             this._panel.hideDelay = this.settings.get_double('topbar-hide-delay');
         });
@@ -152,6 +157,7 @@ export default class TopBarFeature extends Feature {
     }
 
     disable() {
+        this._workspaceSwitcher()?.show();
         this._injections?.clear();
         this._injections = null;
         this._rollUpEvents.disconnectAll();
@@ -168,6 +174,17 @@ export default class TopBarFeature extends Feature {
         this._rollUpGesture = null;
         this._touchpadSettings = null;
         this.debug('disabled');
+    }
+
+    /** @returns {St.Bin | undefined} the Activities button's container */
+    _workspaceSwitcher() {
+        return Main.panel.statusArea.activities?.container;
+    }
+
+    _syncWorkspaceSwitcher() {
+        const hide = this.settings.get_boolean('topbar-hide-workspace-switcher');
+        const switcher = this._workspaceSwitcher();
+        if (switcher) switcher.visible = !hide;
     }
 
     /** @returns {boolean} */

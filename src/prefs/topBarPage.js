@@ -142,6 +142,18 @@ export function buildTopBarPage(settings) {
 
     page.add(buildMenuGroup(settings));
 
+    const buttonsGroup = new Adw.PreferencesGroup({title: _('Buttons')});
+    bindEnabled(buttonsGroup);
+    buttonsGroup.add(
+        switchRow(
+            settings,
+            'topbar-hide-workspace-switcher',
+            _('Hide Workspace Switcher'),
+            _('The workspace dots at the left of the top bar.'),
+        ),
+    );
+    page.add(buttonsGroup);
+
     return page;
 }
 

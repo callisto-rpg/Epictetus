@@ -1,7 +1,7 @@
 {
     "uuid": "epictetus@callisto-rpg",
     "name": "Epictetus",
-    "description": "A clean, efficient desktop that makes the best use of screen corners and screen space.",
+    "description": "Hide visual clutter while making full use of corners, gestures, and virtual workspaces.",
     "shell-version": ["50"],
     "settings-schema": "org.gnome.shell.extensions.epictetus",
     "gettext-domain": "epictetus",

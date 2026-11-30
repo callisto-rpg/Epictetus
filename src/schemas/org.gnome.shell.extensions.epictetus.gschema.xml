@@ -55,6 +55,11 @@
       <default>3</default>
       <summary>Seconds the revealed top bar stays before hiding</summary>
     </key>
+    <key name="topbar-hide-workspace-switcher" type="b">
+      <default>false</default>
+      <summary>Hide the workspace switcher button</summary>
+      <description>The workspace dots at the left of the top bar, which open the overview.</description>
+    </key>
 
     <!-- Epictetus menu: buttons at the left of the top bar -->
     <key name="panelmenu-enabled" type="b">
