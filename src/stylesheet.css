@@ -1,4 +1,51 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* SPDX-FileCopyrightText: 2026 callisto-rpg */
 
-/* Feature styles are added by the v1 feature tasks. */
+/* Top bar: transparent unless revealed on the desktop. */
+#panel.epictetus-topbar {
+    background-color: transparent;
+}
+
+#panel.epictetus-topbar.epictetus-topbar-peek {
+    background-color: #000;
+}
+
+#panel.epictetus-topbar-peek .panel-button {
+    color: #fff;
+}
+
+/* Dock: min-height = one app tile, so the strut doesn't change with the apps. */
+#epictetus-dock {
+    background-color: transparent;
+    padding: 0 6px;
+    min-height: 66px;
+}
+
+#epictetus-dock .overview-tile {
+    margin: 0 2px;
+    padding: 6px 6px 12px;
+    border-radius: 16px;
+}
+
+/* Dock: other workspaces, as 2×2 grids of small icons. */
+#epictetus-dock .epictetus-dock-separator {
+    width: 1px;
+    height: 40px;
+    margin: 0 6px;
+    background-color: rgba(128, 128, 128, 0.6);
+}
+
+#epictetus-dock .epictetus-dock-workspace {
+    margin: 0 3px;
+    padding: 5px;
+    border-radius: 12px;
+    background-color: rgba(128, 128, 128, 0.2);
+}
+
+#epictetus-dock .epictetus-dock-workspace:hover {
+    background-color: rgba(128, 128, 128, 0.4);
+}
+
+#epictetus-dock .epictetus-dock-workspace-more {
+    color: rgba(255, 255, 255, 0.9);
+}

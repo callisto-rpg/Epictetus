@@ -63,6 +63,16 @@ A private `XDG_CONFIG_HOME` gives the test shell its own dconf database, so the
 real session's settings are not touched and only Epictetus is loaded. Logs go to
 the shell's stdout instead of the journal.
 
+### Automated tests in a real shell
+
+`gnome-shell-test-tool` (in the `gnome-shell` package) installs a zip into
+throwaway XDG dirs and runs an automation script (`--automation-script`, an ES
+module whose `run()` is awaited) in a headless shell, then exits cleanly. Used
+by `make test-shell`. Virtual input devices
+(`Clutter.get_default_backend().get_default_seat().create_virtual_device()`)
+and `Scripting.createTestWindow()` work headless; pointer barriers react to
+the virtual pointer.
+
 ## APIs checked against the installed shell
 
 Extracted with `gresource list|extract` from `/usr/lib/gnome-shell/libshell-18.so`

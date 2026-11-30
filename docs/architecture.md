@@ -58,20 +58,147 @@ feature's `enable()`, and the reverse happens in `disable()`.
 ```
 EpictetusPreferences.fillPreferencesWindow(window)
   settings = getSettings(); window._settings = settings  (kept alive)
-  General   (prefs/generalPage.js):  debug-logging, about rows
-  Top Bar   (prefs/topBarPage.js)  ┐
-  Corners   (prefs/cornersPage.js) ├─ prefs/featurePage.js: Enable switch ↔ *-enabled,
-  Dock      (prefs/dockPage.js)    ┘  Options group sensitive ← *-enabled (GET)
+  Main     (prefs/mainPage.js):    one switch per feature (topbar-, dock-enabled),
+                                   debug-logging, about rows
+  Top bar  (prefs/topBarPage.js):  top bar options; groups sensitive ← topbar-enabled (GET)
+           (prefs/shortcutRow.js): shortcut row + capture dialog for `as` keys
+  Dock     (prefs/dockPage.js):    visibility and attention animations (string keys
+                                   with <choices>, Adw.ComboRow); sensitive ← dock-enabled
 ```
 
-New feature options go into the `options` group returned by `buildFeaturePage()`,
-so they turn insensitive automatically when the feature is off.
+Feature switches live on Main. Each implemented feature gets its own tab whose
+groups are bound insensitive while the feature is off. Corners gets its switch
+and tab when it is implemented.
 
 ## Build and ship
 
 `src/` is exactly what ships. `make build` copies it plus `CREDITS.md` to
 `build/epictetus@callisto-rpg/` and compiles the schema. `make pack` zips that
-with `gnome-extensions pack` (default files + `core/ features/ prefs/ CREDITS.md`
+with `gnome-extensions pack` (default files, `core/ features/ prefs/ CREDITS.md`
+and the schema XML). New top-level dirs under `src/` must be added to
+`EXTRA_DIRS` in the Makefile.
 
-- schema XML). New top-level dirs under `src/` must be added to `EXTRA_DIRS` in
-  the Makefile.
+## Top bar feature
+
+```
+features/topBar/
+  index.js            TopBarFeature: wires triggers to the controller, settings
+  panelController.js  panel position, strut, styles, auto-hide, overview, menus
+  swipeDownGesture.js touchpad state machine (no Shell imports, unit-tested)
+core/pressureEdge.js  PressureBarrier + Meta.Barrier on the top (or bottom) edge,
+                      shared with the dock
+```
+
+- **Hidden** = `panelBox.translation_y = -height`, panel strut removed
+  (`untrackChrome` / `trackChrome({affectsStruts: false})`), overview search
+  entry padded by the panel height. LayoutManager still owns the panel's
+  position and fullscreen visibility.
+- **Revealed on the desktop** = translation 0, `epictetus-topbar-peek` class
+  (black), unredirection paused. Auto-hide after `topbar-hide-delay`; it waits
+  while a panel menu is open or the pointer is on the panel.
+- **Overview** = translation 0, transparent. If the panel was hidden, it is
+  clipped to the rows above `controls._workspacesDisplay` on every allocation
+  change, so the shrinking workspace uncovers it (and covers it again on the
+  way out).
+- **Swipe** = `captured-event::touchpad` on the stage. Direction is decided
+  after 8 units, before the shell's own trackers (16), so a down swipe never
+  reaches the overview tracker and other swipes are untouched. Progress =
+  distance / 300; release ≥ 0.5 keeps the bar, ≥ 3 opens Quick Settings.
+- **Super+S / Super+V** (`Panel.toggleQuickSettings` / `toggleCalendar`) are
+  wrapped with `InjectionManager` so a hidden panel is shown before its menu
+  opens.
+
+## Dock feature
+
+```
+features/dock/
+  index.js          DockFeature: visibility mode, slide, pressure reveal, hold,
+                    overview, unredirection
+  dock.js           Dock: chrome actor, placement, strut, the active workspace's
+                    apps, the other workspaces' grids, workspace-switch flights,
+                    which apps demand attention
+  workspaceGrid.js  WorkspaceGrid: a button with up to 4 small icons (2×2)
+  iconFlights.js    IconFlights: clones flying between dock places on a switch
+  windowOverlap.js  WindowOverlap: does a window of the active workspace cover
+                    the dock's shown area (dodge)
+  attention.js      AttentionAnimator + bounce/wiggle curves (unit-tested)
+```
+
+- The dock is an `St.BoxLayout` chrome actor (`trackFullscreen: true`). A
+  `Clutter.Constraint` puts its box at the bottom centre of the primary
+  monitor during allocation. Moving it with `set_position` from `notify::size`
+  queued a relayout every frame while items animated, and left a stale one
+  (Clutter warnings) when the dock was destroyed right after its first
+  allocation. For the same reason it is first filled in a `BEFORE_REDRAW`
+  later, not in its constructor. `min-height` is one tile, so its height
+  doesn't change.
+- Children, left to right: a grid per earlier workspace, a separator, the
+  active workspace's app items, a separator, a grid per later workspace.
+  Separators show only when their side has grids. Items and grids are both
+  `Dash.DashItemContainer`s, so they grow and shrink (scale) when they come
+  and go, and show a label on hover ("Workspace N" for grids).
+- App items are the shell's own `AppDisplay.AppIcon` (not draggable), so
+  clicks, the running dot, the right-click menu and the hover label behave
+  like the dash.
+- A workspace's apps come from `workspace.list_windows()` (minus skip-taskbar
+  windows), in the order the windows were opened. Everything is rebuilt on
+  every workspace's `window-added`/`window-removed`, `workspace-added`/
+  `-removed`/`workspaces-reordered`, `tracked-windows-changed`,
+  `app-state-changed`, `window-demands-attention` and `window-marked-urgent`,
+  coalesced into one `BEFORE_REDRAW` later (workspace signals fire before the
+  window list changes).
+- **Grids** (`WorkspaceGrid`): fixed positions in a 44 px square (a
+  `GridLayout` divides by zero while its item is at scale 0). 1–4 apps: their
+  icons row by row; more: three icons and a "+"; none: one large "+".
+  Clicking activates the workspace.
+- **Workspace switch** (`active-workspace-changed`, from a grid click or
+  anywhere else): before rebuilding, the stage rectangles of the new
+  workspace's grid icons and of the current full icons are recorded; then
+  every item is replaced (`replaceItems`), the new workspace's grid shrinks
+  out and the old one's grows in. `IconFlights` puts a clone of each app icon
+  above the shell and moves it from its recorded rectangle to its target
+  (the new full icon, or the old workspace's grid slot; apps behind a "+"
+  fade), following the target every frame, while the target stays hidden.
+  One `Clutter.Timeline` of `WINDOW_ANIMATION_TIME` (250 ms), ease-out cubic,
+  as the shell's own switch animation. Targets under a container at scale 0
+  have NaN transforms: those frames are skipped. No flights when the dock is
+  not fully shown or animations are off.
+- The dock also tears itself down if the shell destroys its actor (shutdown,
+  without disabling the extension).
+- **Visibility** (`dock-visibility`): shown = `translation_y = 0`, hidden =
+  `translation_y = height` (slid below the monitor, clipped at its bottom
+  edge so it never shows on a monitor below). Shown when: mode `always` (the
+  only mode with a strut), in the overview, while _held_ (pointer on the dock
+  or one of its menus open), within 1 s of a pressure reveal or of the last
+  hold, or in `dodge` when `WindowOverlap` finds no window over it.
+- **WindowOverlap** watches `position-changed`, `size-changed` and
+  `notify::minimized` of the active workspace's windows (re-connected on
+  `window-added`/`window-removed` and workspace switches) and checks once per
+  frame. Windows count if they are normal/dialog/utility/toolbar/splash types
+  and `showing_on_its_workspace()`.
+- **Pressure**: `core/pressureEdge.js` on the bottom edge (100 px), inset by
+  the panel height at each end, not created when a monitor sits below.
+- **Overview**: the dock stays shown and replaces the overview's dash: the
+  dash is hidden and its `get_preferred_height` (InjectionManager) returns the
+  dock height, so the overview keeps the same slot at the bottom (its layout
+  ignores bottom struts). The dash's "Show Apps" button goes with it;
+  `Super`+`A` still opens the app grid.
+- **Attention**: the urgent apps' `AppIcon`s are animated by one
+  `Clutter.Timeline` (repeating) while there is any. Offsets are relative to
+  the dock's slide: bounce = `-(slide + 20) × curve`, wiggle = `-slide` plus
+  a rotation, so on a hidden dock the icon pops out of the edge (bounce) or
+  stays up (wiggle). The style follows the dock's target state
+  (`dock-attention-revealed` / `-hidden`).
+- **Unredirection** is paused while the dock (or a popped-out icon) is shown
+  without a strut outside the overview, as for the top bar.
+
+## Tests
+
+`tests/` is dev-only (never shipped).
+
+- `make test-unit`: `tests/unit/*.test.js` in plain gjs (pure logic, fake events).
+- `make test-shell`: `tests/shell/*.js` are `gnome-shell-test-tool` automation
+  scripts. Each runs in a throwaway headless shell with the packed zip
+  installed, drives it with virtual keyboard/pointer devices and test windows,
+  and fails on any assertion or on a JS error mentioning Epictetus.
+  Logs: `build/test-shell-<name>.log`.

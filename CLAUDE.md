@@ -67,7 +67,8 @@ hints only, and can be wrong.
 ## Adding a feature option
 
 1. Add the key to the schema with a `<feature>-` prefix.
-2. Add the row to the feature's `options` group in `src/prefs/<feature>Page.js`.
+2. Add the row to the feature's tab, `src/prefs/<feature>Page.js`, in a group
+   bound insensitive while the feature is off.
 3. Read it in the feature via `this.settings` and react with
    `this.onSettingsChanged([...keys], handler)`.
 
@@ -93,10 +94,17 @@ make run-nested     # install + devkit shell (needs: sudo apt install mutter-dev
 make log            # follow journal, filtered to Epictetus
 make prefs          # open preferences (extension must be known to the running shell)
 make pack           # dist/epictetus@callisto-rpg.shell-extension.zip for EGO
+make test           # test-unit + test-shell (headless shell, see Testing)
 make uninstall | disable | clean
 ```
 
 ## Testing
+
+- **Automated (run before every commit with behaviour changes):** `make test`.
+  `test-shell` runs `tests/shell/*.js` with `gnome-shell-test-tool --headless`
+  in its own XDG dirs: real shell, real settings, virtual keyboard/pointer, test
+  windows. Touchpad swipes can't be synthesized; feed fake events to the
+  gesture instead (see `tests/shell/topBar.js`). Add a test for each feature.
 
 - **Real session (Wayland):** `make install && make enable`, then log out and back
   in. A new or changed extension is only loaded at login. Then
@@ -109,6 +117,8 @@ make uninstall | disable | clean
 --wayland-display=<name> --virtual-monitor 1280x720` inside `dbus-run-session`,
   with a private `XDG_CONFIG_HOME` so it has its own dconf database (only
   Epictetus enabled) and does not touch real settings. Drive it with `gsettings`
-  and `gnome-extensions`; logs go to stdout. See `docs/environment.md`.
+  and `gnome-extensions`; logs go to stdout. See `docs/environment.md`. Stop it
+  cleanly or delete `$XDG_RUNTIME_DIR/gnome-shell-disable-extensions` after
+  killing it (a shell killed in its first 60 s leaves that crash-guard file).
 - For every feature: toggle on/off repeatedly and disable/enable the extension.
   Expect balanced enable/disable debug lines and no `JS ERROR` or `CRITICAL` lines.

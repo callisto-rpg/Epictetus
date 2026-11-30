@@ -33,8 +33,13 @@ export default defineConfig([
     },
     {
         // Shell process: `global` is the Shell.Global singleton.
-        files: ['src/extension.js', 'src/core/**', 'src/features/**'],
+        files: ['src/extension.js', 'src/core/**', 'src/features/**', 'tests/shell/**'],
         languageOptions: {globals: {global: 'readonly'}},
+    },
+    {
+        // Test steps run one after another on purpose.
+        files: ['tests/**'],
+        rules: {'no-await-in-loop': 'off'},
     },
     {
         // Prefs run in a separate GTK process: forbid Shell-only modules.

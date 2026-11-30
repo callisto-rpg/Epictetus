@@ -12,6 +12,8 @@ EXTRA_DIRS  := core features prefs
 # Non-code files shipped in the extension.
 EXTRA_FILES := CREDITS.md
 DEVKIT      := /usr/libexec/mutter-devkit
+MUTTER_LIBS := /usr/lib/x86_64-linux-gnu/mutter-18
+ZIP         := $(DIST_DIR)/$(UUID).shell-extension.zip
 
 # Adds the extension to org.gnome.shell enabled-extensions without going
 # through the running shell. Needed right after a first install on Wayland,
@@ -25,7 +27,7 @@ Gio.Settings.sync();"
 endef
 
 .PHONY: all build install uninstall enable disable run-nested log prefs pack \
-        lint format check clean
+        lint format check test test-unit test-shell clean
 
 all: build
 
@@ -74,8 +76,8 @@ pack: build
 	gnome-extensions pack $(BUILD_DIR) --force --out-dir=$(DIST_DIR) \
 	  --schema=schemas/$(SCHEMA) \
 	  $(addprefix --extra-source=,$(EXTRA_DIRS) $(EXTRA_FILES))
-	@echo "Contents of $(DIST_DIR)/$(UUID).shell-extension.zip:"
-	@unzip -l $(DIST_DIR)/$(UUID).shell-extension.zip
+	@echo "Contents of $(ZIP):"
+	@unzip -l $(ZIP)
 
 lint:
 	npx eslint .
@@ -86,6 +88,32 @@ format:
 check:
 	npx eslint .
 	npx prettier --check .
+
+test: test-unit test-shell
+
+# Pure-logic tests in plain gjs (Clutter comes from mutter's private libdir).
+test-unit:
+	@for t in tests/unit/*.test.js; do \
+	  LD_LIBRARY_PATH=$(MUTTER_LIBS) GI_TYPELIB_PATH=$(MUTTER_LIBS) gjs -m $$t || exit 1; \
+	done
+
+# Runs tests/shell/*.js in a throwaway headless GNOME Shell with the packed
+# extension installed (gnome-shell-test-tool uses its own XDG dirs). Fails on
+# a failed assertion or on any JS error mentioning the extension.
+test-shell: pack
+	@mkdir -p build
+	@for t in tests/shell/*.js; do \
+	  echo "== $$t"; \
+	  log=build/test-shell-$$(basename $$t .js).log; \
+	  dbus-run-session -- gnome-shell-test-tool --headless --extension $(ZIP) $$t \
+	    > $$log 2>&1; status=$$?; \
+	  grep -E 'EPICTETUS-TEST|Assertion failed|Timed out' $$log; \
+	  if grep -B2 -A8 -E 'JS ERROR|JS WARNING|Script failed' $$log | grep -i -q epictetus \
+	     || grep -q -E 'Script failed' $$log \
+	     || ! grep -q 'EPICTETUS-TEST: ALL PASSED' $$log; then \
+	    echo "FAILED (exit $$status), see $$log"; exit 1; \
+	  fi; \
+	done
 
 clean:
 	rm -rf build $(DIST_DIR)
