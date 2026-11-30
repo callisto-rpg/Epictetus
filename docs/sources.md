@@ -8,15 +8,15 @@ Surveyed 2026-11-30 from `~/.local/share/gnome-shell/extensions/`.
 
 ## Summary
 
-| Extension                     | UUID                                          | Installed version | Shell versions                   | License                          | Evidence                                                                                                 |
-| ----------------------------- | --------------------------------------------- | ----------------- | -------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Dash to Dock                  | `dash-to-dock@micxgx.gmail.com`               | 110               | 45–51                            | **GPL-2.0-or-later**             | `COPYING` is GPLv2; upstream README: "version 2 or later". `desktopIconsIntegration.js` is 1-clause BSD. |
-| Hide Top Bar                  | `hidetopbar@mathieu.bidon.ca`                 | **not installed** | 45–51 (upstream `metadata.json`) | **GPL-3.0-or-later**             | Upstream README; GitLab license `gpl-3.0+`.                                                              |
-| Custom Hot Corners - Extended | `custom-hot-corners-extended@G-dH.github.com` | 50 ("50.0")       | 45–50                            | **GPL-3.0** (treat as **-only**) | `LICENSE` is GPLv3; file headers say `@license GPL-3.0` with no "or later".                              |
-| Just Perfection               | `just-perfection-desktop@just-perfection`     | 37                | 45–51                            | **GPL-3.0-only**                 | File headers: `@license GPL-3.0-only`.                                                                   |
-| Top Bar Organizer             | `top-bar-organizer@julian.gse.jsts.xyz`       | 16                | 45–50                            | **GPL-3.0-or-later**             | No license in the installed copy; GitLab API: `gpl-3.0+`, upstream `COPYING`.                            |
-| Auto Theme Switcher           | `auto-theme-switcher@amritashan.github.io`    | 11                | 45–50                            | **GPL-3.0-or-later**             | No license in the installed copy; upstream `LICENSE` notice: "version 3 … or any later version".         |
-| Blur my Shell                 | `blur-my-shell@aunetx`                        | 78                | 46–51                            | **GPL-3.0-or-later**             | `LICENSE` is GPLv3; upstream README: "version 3 or later".                                               |
+| Extension                     | UUID                                          | Installed version | Shell versions | License                          | Evidence                                                                                                                |
+| ----------------------------- | --------------------------------------------- | ----------------- | -------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Dash to Dock                  | `dash-to-dock@micxgx.gmail.com`               | 110               | 45–51          | **GPL-2.0-or-later**             | `COPYING` is GPLv2; upstream README: "version 2 or later". `desktopIconsIntegration.js` is 1-clause BSD.                |
+| Hide Top Bar                  | `hidetopbar@mathieu.bidon.ca`                 | 129               | 45–51          | **GPL-3.0-or-later**             | `COPYING.txt` is GPLv3; file headers: "version 3 … or any later version". `desktopIconsIntegration.js` is 1-clause BSD. |
+| Custom Hot Corners - Extended | `custom-hot-corners-extended@G-dH.github.com` | 50 ("50.0")       | 45–50          | **GPL-3.0** (treat as **-only**) | `LICENSE` is GPLv3; file headers say `@license GPL-3.0` with no "or later".                                             |
+| Just Perfection               | `just-perfection-desktop@just-perfection`     | 37                | 45–51          | **GPL-3.0-only**                 | File headers: `@license GPL-3.0-only`.                                                                                  |
+| Top Bar Organizer             | `top-bar-organizer@julian.gse.jsts.xyz`       | 16                | 45–50          | **GPL-3.0-or-later**             | No license in the installed copy; GitLab API: `gpl-3.0+`, upstream `COPYING`.                                           |
+| Auto Theme Switcher           | `auto-theme-switcher@amritashan.github.io`    | 11                | 45–50          | **GPL-3.0-or-later**             | No license in the installed copy; upstream `LICENSE` notice: "version 3 … or any later version".                        |
+| Blur my Shell                 | `blur-my-shell@aunetx`                        | 78                | 46–51          | **GPL-3.0-or-later**             | `LICENSE` is GPLv3; upstream README: "version 3 or later".                                                              |
 
 Upstream URLs:
 
@@ -36,10 +36,18 @@ adapts it keeps `SPDX-License-Identifier: GPL-3.0-only`.
 
 ### topBar: hidden on the desktop, shown in the overview, peek gesture
 
-- **Hide Top Bar** (not installed, upstream tree): `panelVisibilityManager.js`
-  (show/hide logic, animation, overview tie-in), `intellihide.js` (window
-  overlap), `desktopIconsIntegration.js`. The most direct match for v1. Install it
-  or clone upstream before the top bar task.
+- **Hide Top Bar** (installed 2026-11-30, version 129): the most direct match for v1.
+    - `panelVisibilityManager.js` (671 lines): show/hide with animation, overview
+      tie-in, a pressure barrier at the top edge, a keyboard shortcut with delay and
+      toggle (`shortcut-delay`, `shortcut-toggles`), and a "mouse triggers overview"
+      option. Line 42 reads `Main.overview._overview._controls._searchEntryBin` at
+      **module import time**, which breaks the EGO rule. Adapt the code rather than
+      copying it.
+    - `intellihide.js` (366 lines, Copyright 2020 Thomas Vogt): window overlap
+      tracking.
+    - `desktopIconsIntegration.js`: 1-clause BSD; the same file is in Dash to Dock.
+    - It has no touchpad swipe. The three-finger swipe-down peek is new work: check
+      the shell's `SwipeTracker` / `Clutter.SwipeGesture` in 50.
 - **Just Perfection** `lib/API.js`: `panelHide(mode)` / `panelShow()` (around
   lines 373–520, including how the panel's space is released and the overview
   layout kept), `panelGetSize`/`panelSetSize`, `panelSetPosition`.

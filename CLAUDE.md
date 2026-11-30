@@ -2,7 +2,9 @@
 
 GNOME Shell extension that keeps the desktop clean and efficient by making the
 best use of screen corners and screen space. Read `docs/architecture.md` before
-changing code, and `docs/sources.md` before implementing a feature.
+changing code, and `docs/sources.md` before implementing a feature. The v1
+product decisions (conflict warnings, triggers, primary monitor only) are in
+`docs/decisions.md` §6.
 
 ## Fixed facts
 

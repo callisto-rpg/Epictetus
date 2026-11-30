@@ -63,8 +63,8 @@ LGPL-2.1-or-later), which is compatible.
 - No `session-modes`: EGO requires dropping it when only `user` is used.
 - No `version`: deprecated and set by EGO. `version-name` ("0.1.0") is shown in
   prefs.
-- **No `url` yet.** EGO wants it to point to the public repo, which does not exist
-  yet. Prefs show a "Source code" row once it is set.
+- `url` is https://github.com/callisto-rpg/Epictetus (public repo, created
+  2026-11-30). Prefs show it as the "Source code" row.
 
 ## 5. Runtime design
 
@@ -83,3 +83,32 @@ LGPL-2.1-or-later), which is compatible.
   rule.
 - `make enable` falls back to writing `org.gnome.shell enabled-extensions` when
   the running shell does not know the extension yet (first install on Wayland).
+
+## 6. v1 product decisions (user answers, 2026-11-30)
+
+1. **Conflicting docks.** When Ubuntu Dock (`ubuntu-dock@ubuntu.com`), Dash to
+   Dock (`dash-to-dock@micxgx.gmail.com`) or Dash to Panel
+   (`dash-to-panel@jderose9.github.com`) is active, Epictetus **detects it and
+   warns**. It does not refuse to run and does not disable the other extension
+   (EGO discourages touching other extensions).
+2. **Corners.**
+    - GNOME's built-in top-left hot corner stays as it is: Epictetus must not
+      change, replace or disable it.
+    - Warn if Custom Hot Corners - Extended
+      (`custom-hot-corners-extended@G-dH.github.com`) is installed and active.
+    - Warn if Ubuntu's Tiling Assistant (`tiling-assistant@ubuntu.com`) is active.
+3. **Top bar peek triggers.** All three supported, each configurable:
+    - pointer pressure at the top edge,
+    - a three-finger touchpad swipe down (**on by default**),
+    - a keyboard shortcut.
+4. **Monitors.** Corners and dock work on the **primary monitor only** for now.
+5. **Repo.** Public at https://github.com/callisto-rpg/Epictetus. Set as `url` in
+   `metadata.json`.
+6. **Hide Top Bar** is installed locally as a reference for the top bar task (see
+   `docs/sources.md`).
+
+Warnings (points 1 and 2) are a shared need, so they will likely be a small core
+helper used by each feature. Where they appear (prefs banner, log line,
+notification) is decided in the first feature task. The prefs process cannot
+read the shell's extension manager, but it can ask the shell over the
+`org.gnome.Shell.Extensions` D-Bus interface.
