@@ -420,5 +420,21 @@
       <summary>Show the overview when switching to an empty workspace</summary>
     </key>
 
+    <!-- Shell styling -->
+    <key name="shellstyle-enabled" type="b">
+      <default>false</default>
+      <summary>Enable the shell styling</summary>
+    </key>
+    <key name="shellstyle-blur" type="b">
+      <default>true</default>
+      <summary>Blur the overview background</summary>
+      <description>In the overview, the wallpaper stays in place and is blurred and slightly dimmed.</description>
+    </key>
+    <key name="shellstyle-glass-workspaces" type="b">
+      <default>true</default>
+      <summary>Glass workspaces</summary>
+      <description>In the overview, workspaces are frosted glass panels over the wallpaper, which stays in place.</description>
+    </key>
+
   </schema>
 </schemalist>

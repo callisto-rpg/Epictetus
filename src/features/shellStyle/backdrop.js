@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 callisto-rpg
+//
+// Inspired by Blur my Shell (blur-my-shell@aunetx), https://github.com/aunetx/blur-my-shell,
+// GPL-3.0-or-later, components/overview.js: a wallpaper per monitor at the
+// bottom of the overview group. No code copied.
+
+/*
+ * The overview backdrop: the wallpaper of each monitor, kept in place under
+ * the overview, blurred and dimmed as the overview opens. With glass
+ * workspaces, also a hidden, more blurred copy that the glass panels clone.
+ */
+
+import Clutter from 'gi://Clutter';
+import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
+
+import * as Background from 'resource:///org/gnome/shell/ui/background.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+import {SignalTracker} from '../../core/signalTracker.js';
+
+const BLUR_RADIUS = 40;
+const FROST_RADIUS = 90;
+const BRIGHTNESS = Object.freeze({dark: 0.8, light: 0.9});
+
+/**
+ * @typedef {object} MonitorLayers
+ * @property {Meta.BackgroundGroup} backdrop - shown under the overview
+ * @property {Meta.BackgroundGroup | null} frost - hidden, cloned by glass panels
+ * @property {Background.BackgroundManager[]} managers
+ */
+
+export class Backdrop {
+    #signals = new SignalTracker();
+    /** @type {MonitorLayers[]} */
+    #monitors = [];
+    #blur = /** @type {Shell.BlurEffect[]} */ ([]);
+    #brightness = BRIGHTNESS.dark;
+    #root;
+
+    /**
+     * @param {object} params
+     * @param {boolean} params.blur - blur the backdrop as the overview opens
+     * @param {boolean} params.frost - make the copies the glass panels use
+     * @param {boolean} params.dark - dark colour scheme
+     */
+    constructor({blur, frost, dark}) {
+        this.#brightness = dark ? BRIGHTNESS.dark : BRIGHTNESS.light;
+        this.#root = new Clutter.Actor({name: 'epictetus-overview-backdrop'});
+        Main.layoutManager.overviewGroup.insert_child_at_index(this.#root, 0);
+
+        for (const monitor of Main.layoutManager.monitors) {
+            const managers = [];
+            const backdrop = this.#addLayer(monitor, managers);
+            if (blur) {
+                const effect = new Shell.BlurEffect({mode: Shell.BlurMode.ACTOR});
+                backdrop.add_effect(effect);
+                this.#blur.push(effect);
+            }
+            let frostLayer = null;
+            if (frost) {
+                frostLayer = this.#addLayer(monitor, managers);
+                frostLayer.add_effect(
+                    new Shell.BlurEffect({
+                        mode: Shell.BlurMode.ACTOR,
+                        radius: FROST_RADIUS,
+                    }),
+                );
+                frostLayer.hide();
+            }
+            this.#monitors.push({backdrop, frost: frostLayer, managers});
+        }
+
+        if (blur) {
+            const adjustment = Main.overview._overview._controls._stateAdjustment;
+            this.#signals.connect(adjustment, 'notify::value', () =>
+                this.#setProgress(adjustment.value),
+            );
+            this.#setProgress(adjustment.value);
+        }
+    }
+
+    /**
+     * @param {import('resource:///org/gnome/shell/ui/layout.js').Monitor} monitor
+     * @param {Background.BackgroundManager[]} managers
+     * @returns {Meta.BackgroundGroup}
+     */
+    #addLayer(monitor, managers) {
+        const group = new Meta.BackgroundGroup({
+            x: monitor.x,
+            y: monitor.y,
+            width: monitor.width,
+            height: monitor.height,
+        });
+        this.#root.add_child(group);
+        managers.push(
+            new Background.BackgroundManager({
+                container: group,
+                monitorIndex: monitor.index,
+                controlPosition: false,
+            }),
+        );
+        return group;
+    }
+
+    /** @param {number} value - overview state, 0 (hidden) to 2 (app grid) */
+    #setProgress(value) {
+        const progress = Math.min(value, 1);
+        const radius = Math.round(BLUR_RADIUS * progress);
+        const brightness = 1 - (1 - this.#brightness) * progress;
+        for (const effect of this.#blur) {
+            if (effect.radius !== radius) effect.radius = radius;
+            effect.brightness = brightness;
+        }
+    }
+
+    /**
+     * @param {number} monitorIndex
+     * @returns {MonitorLayers | undefined}
+     */
+    layers(monitorIndex) {
+        return this.#monitors[monitorIndex];
+    }
+
+    destroy() {
+        this.#signals.disconnectAll();
+        for (const {managers} of this.#monitors) for (const m of managers) m.destroy();
+        this.#monitors = [];
+        this.#blur = [];
+        this.#root.destroy();
+    }
+}

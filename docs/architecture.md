@@ -70,7 +70,9 @@ EpictetusPreferences.fillPreferencesWindow(window)
                                    GetExtensionInfo); sensitive ← corners-enabled
            (prefs/choiceRow.js):  combo row for string keys with <choices>
   Overview (prefs/overviewPage.js): at login, on an empty workspace;
-                                   sensitive ← overview-enabled
+                                   sensitive ← overview-enabled.
+                                   Epictetus Shell Styling group: blur, glass;
+                                   sensitive ← shellstyle-enabled
   Top bar  > Epictetus Menu group:  panelmenu-* rows, logo file chooser
                                    (Gtk.FileDialog); sensitive ← panelmenu-enabled
 ```
@@ -315,6 +317,26 @@ icons/EpictetusLogo.png  default logo
   restored (then re-run) when the menu goes.
 - A menu with no visible item doesn't open, so Places starts with "No
   Bookmarks" until the asynchronous read finishes.
+
+## Shell styling feature
+
+```
+features/shellStyle/
+  index.js     ShellStyleFeature: rebuilds on option, monitor or colour-scheme change
+  backdrop.js  Backdrop: per monitor, the wallpaper at the bottom of overviewGroup
+               (blurred and dimmed with the overview progress) and a hidden frost layer
+  glass.js     Glass: a panel in each WorkspaceBackground (patched _init) cloning
+               the backdrop and frost; GlassEffect shader for shape, tint, edge
+```
+
+- The backdrop is a `Meta.BackgroundGroup` + `BackgroundManager` per monitor;
+  the `Shell.BlurEffect` sits on the group, so it survives wallpaper changes.
+- A glass panel hides the workspace's own wallpaper (`_backgroundGroup`) and
+  shows clones that counter the workspace's stage transform, so the wallpaper
+  stays put. The transform is read on `stage::prepare-frame` while the overview
+  is shown, and only applied when it changed.
+- Glass strength and radius follow the overview controls' state (clamped to
+  1), so the app grid's workspace previews are glass too.
 
 ## Tests
 

@@ -68,6 +68,11 @@ export function buildMainPage(prefs, settings) {
             _('Overview tweaks'),
             _('Open the overview at login and on empty workspaces.'),
         ],
+        [
+            'shellstyle-enabled',
+            _('Shell styling'),
+            _('A blurred overview background and glass workspaces.'),
+        ],
     ];
     for (const [key, title, subtitle] of features) {
         const row = new Adw.SwitchRow({title, subtitle});

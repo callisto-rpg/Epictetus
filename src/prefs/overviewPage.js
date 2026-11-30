@@ -37,5 +37,34 @@ export function buildOverviewPage(settings) {
     }
     page.add(group);
 
+    const styleGroup = new Adw.PreferencesGroup({
+        title: _('Epictetus Shell Styling'),
+        description: _('Turn on “Shell styling” in Main to use these settings.'),
+    });
+    settings.bind(
+        'shellstyle-enabled',
+        styleGroup,
+        'sensitive',
+        Gio.SettingsBindFlags.GET,
+    );
+    const styleRows = [
+        [
+            'shellstyle-blur',
+            _('Blur Shell'),
+            _('The wallpaper stays in place and is blurred behind the overview.'),
+        ],
+        [
+            'shellstyle-glass-workspaces',
+            _('Glass Workspaces'),
+            _('Workspaces are frosted glass panels over the wallpaper.'),
+        ],
+    ];
+    for (const [key, title, subtitle] of styleRows) {
+        const row = new Adw.SwitchRow({title, subtitle});
+        settings.bind(key, row, 'active', Gio.SettingsBindFlags.DEFAULT);
+        styleGroup.add(row);
+    }
+    page.add(styleGroup);
+
     return page;
 }

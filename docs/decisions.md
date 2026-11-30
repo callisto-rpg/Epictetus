@@ -448,3 +448,61 @@ Design choices:
   is off, the extended swipe only reveals the bar, as with "Disabled".
 - The default moves from Quick Settings (§14 and before) to the calendar, as
   asked.
+
+## 17. Shell styling (v1), 2026-11-30
+
+User requirements: an "Epictetus Shell Styling" section on the Overview tab
+with two switches, both on by default. **Blur Shell**: in the overview the
+wallpaper stays where it is, blurred. **Glass Workspaces**: when the overview
+opens the wallpaper does not move; each workspace is a glass panel with the
+wallpaper blurred behind it, keeping the workspace's shape and shadow.
+
+Answers to the questions asked before implementing:
+
+- Its own feature, with a "Shell styling" switch in Main (off by default, as
+  every feature) that the section's group is bound to.
+- The glass is a frosted tint: a stronger blur than the backdrop, a light
+  white tint and a faint edge, so it reads on a sharp or a blurred backdrop.
+- The blur, dim and glass follow the overview's progress (a slow swipe
+  blurs gradually; the desktop is sharp at the start).
+- Glass on the main and adjacent workspaces and on the app grid's workspace
+  previews, not on the workspace minimap.
+- Light dim of the blurred backdrop (brightness 0.8 dark, 0.9 light).
+- Fixed values, no sliders.
+- Every monitor, not just the primary (unlike §6.4).
+
+Design choices:
+
+- **Written from scratch**, not borrowed from Blur my Shell. GNOME 50's
+  `Shell.BlurEffect` does the blurring. Blur my Shell's overview code depends
+  on its pipeline and effects framework, and it does not do glass
+  workspaces. Only its approach (a wallpaper per monitor at the bottom of
+  `overviewGroup`) is reused, and credited as "inspired by".
+- **Backdrop** = per monitor, a `Meta.BackgroundGroup` with its own
+  `BackgroundManager` (follows wallpaper changes), blurred with a
+  `Shell.BlurEffect` on the group, so the effect survives the manager
+  replacing its actor. Blur radius 40 and brightness follow
+  `min(controls state, 1)`.
+- **Glass** needs a stationary view of the wallpaper through a moving,
+  scaling, rounded workspace. `Shell.BlurEffect`'s background mode can't be
+  rounded (it has no corner radius, and a masking offscreen effect around it
+  would read an empty framebuffer). So each `WorkspaceBackground` (patched
+  `_init` with `InjectionManager`) gets a panel above its hidden wallpaper.
+  The panel holds clones of the monitor's backdrop and of a hidden, more
+  blurred "frost" layer (radius 90). It counters the workspace's transform
+  (translation and scale only, so no relayout), and a small fragment shader
+  cuts the rounded shape and adds the tint and edge.
+- **Geometry is read on `stage::prepare-frame`**, which is after layout and
+  before paint. The workspaces view scales and moves workspaces without
+  reallocating them, so there is no allocation signal to use. The handler
+  is connected only while the overview is shown. It returns early when
+  nothing changed, so a still overview draws no extra frames. A
+  mid-animation screenshot shows the glass lined up with the backdrop.
+- The glass follows the overview progress, not the workspace's own state.
+  The shell sets that state to 0 in the app grid, which would make the
+  previews plain holes. The radius is the shell's 30 px in work-area
+  pixels, scaled to the workspace.
+- The panel requests no size: its full-monitor clones would otherwise widen
+  the workspace.
+- Any option, monitor or colour-scheme change rebuilds everything (rare
+  events; keeps the code small).
