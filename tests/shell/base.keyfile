@@ -1,0 +1,12 @@
+# Settings every test shell starts with: the tests begin with the features
+# off and their options as they were before the defaults turned them on.
+[org/gnome/shell/extensions/epictetus]
+topbar-enabled=false
+dock-enabled=false
+corners-enabled=false
+overview-enabled=false
+shellstyle-enabled=false
+topbar-hide-workspace-switcher=false
+shellstyle-glass-tint=true
+shellstyle-glass-app-folders=false
+shellstyle-glass-search=false

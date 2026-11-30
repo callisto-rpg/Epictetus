@@ -98,19 +98,20 @@ test-unit:
 	done
 
 # Runs tests/shell/*.js in a throwaway headless GNOME Shell with the packed
-# extension installed (gnome-shell-test-tool uses its own XDG dirs). A
-# tests/shell/<name>.keyfile next to a test holds settings the shell starts
-# with (added by preset.sh, for startup behaviour). Fails on
+# extension installed (gnome-shell-test-tool uses its own XDG dirs). The shell
+# starts with the settings in tests/shell/base.keyfile (the defaults the tests
+# assume), then those in tests/shell/<name>.keyfile next to a test, if any
+# (startup behaviour); preset.sh adds them. Fails on
 # a failed assertion or on any JS error mentioning the extension.
 test-shell: pack
 	@mkdir -p build
 	@for t in tests/shell/*.js; do \
 	  echo "== $$t"; \
 	  log=build/test-shell-$$(basename $$t .js).log; \
-	  preset=$${t%.js}.keyfile; wrap=; \
-	  [ -f $$preset ] && wrap="--wrap=$(CURDIR)/tests/shell/preset.sh $(CURDIR)/$$preset"; \
+	  preset=$${t%.js}.keyfile; \
+	  [ -f $$preset ] || preset=tests/shell/base.keyfile; \
 	  dbus-run-session -- gnome-shell-test-tool --headless --extension $(ZIP) \
-	    $${wrap:+"$$wrap"} $$t > $$log 2>&1; status=$$?; \
+	    "--wrap=$(CURDIR)/tests/shell/preset.sh $(CURDIR)/$$preset" $$t > $$log 2>&1; status=$$?; \
 	  grep -E 'EPICTETUS-TEST|Assertion failed|Timed out' $$log; \
 	  if grep -B2 -A8 -E 'JS ERROR|JS WARNING|Script failed' $$log | grep -i -q epictetus \
 	     || grep -q -E 'Script failed' $$log \

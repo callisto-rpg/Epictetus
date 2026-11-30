@@ -249,8 +249,8 @@ export async function run() {
     assert(switcher.visible, 'feature off: workspace switcher back');
     settings.set_boolean('topbar-enabled', true);
     await waitFor(() => !switcher.visible, 'feature on: switcher hidden again');
-    settings.reset('topbar-hide-workspace-switcher');
-    assert(switcher.visible, 'reset: workspace switcher shown');
+    settings.set_boolean('topbar-hide-workspace-switcher', false);
+    assert(switcher.visible, 'option off: workspace switcher shown');
 
     step('swipe gesture (fake touchpad events into a private feature instance)');
     settings.set_boolean('topbar-enabled', false);

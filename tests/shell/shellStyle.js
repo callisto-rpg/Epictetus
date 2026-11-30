@@ -12,6 +12,10 @@ import Shell from 'gi://Shell';
 import {AppFolderDialog, FolderIcon} from 'resource:///org/gnome/shell/ui/appDisplay.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
+import {
+    GridSearchResult,
+    ListSearchResults,
+} from 'resource:///org/gnome/shell/ui/search.js';
 
 const UUID = 'epictetus@callisto-rpg';
 
@@ -206,6 +210,57 @@ export async function run() {
         'folder glass added to the open grid',
     );
     await hideOverview();
+
+    step('glass search');
+    const entry = () => Main.overview.searchEntry;
+    const behind = (/** @type {any} */ actor) => actor.get_previous_sibling();
+    const searchGlass = () =>
+        findNamed(overviewGroup(), 'epictetus-glass').filter(
+            p =>
+                p.get_next_sibling() === entry() ||
+                p.get_parent() instanceof GridSearchResult ||
+                p.get_next_sibling()?.has_style_class_name?.('search-section-content'),
+        );
+    await showOverview();
+    assert(searchGlass().length === 0, 'search not glass by default');
+    settings.set_boolean('shellstyle-glass-search', true);
+    await Scripting.sleep(200);
+    assert(behind(entry())?.name === 'epictetus-glass', 'search bar glass');
+    assert(entry().style.includes('transparent'), 'search bar background off');
+    assert(
+        behind(entry()).width === entry().width && entry().width > 0,
+        'search bar glass has its size',
+    );
+    entry().set_text('settings');
+    await waitFor(
+        () => findAll(overviewGroup(), ListSearchResults).some(r => r.visible),
+        'search results',
+        5000,
+    );
+    await Scripting.sleep(500);
+    for (const results of findAll(overviewGroup(), ListSearchResults)) {
+        assert(
+            behind(results._container)?.name === 'epictetus-glass',
+            'result card glass',
+        );
+        assert(results._container.style.includes('transparent'), 'card background off');
+    }
+    for (const result of findAll(overviewGroup(), GridSearchResult)) {
+        const panel = result.get_first_child();
+        assert(panel.name === 'epictetus-glass', 'app result glass');
+        assert(panel.opacity === 0 || result.hover, 'app result glass only on hover');
+    }
+    await screenshot('search');
+    settings.set_boolean('shellstyle-glass-search', false);
+    await Scripting.sleep(200);
+    assert(searchGlass().length === 0, 'search glass removed');
+    assert(!entry().style?.includes('transparent'), 'search bar background back');
+    settings.set_boolean('shellstyle-glass-search', true);
+    await Scripting.sleep(200);
+    assert(searchGlass().length > 1, 'search glass added to open results');
+    entry().set_text('');
+    await hideOverview();
+    settings.set_boolean('shellstyle-glass-search', false);
 
     step('dock follows the overview theme: glass workspace buttons');
     const dockActor = () =>

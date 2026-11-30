@@ -16,7 +16,9 @@
  * With app folders on, the folder tiles of the app grid and the open folder
  * dialog get the same panel in place of their theme background. With the
  * dock following the overview, so do the dock's workspace buttons, fully
- * frosted outside the overview too, and its app tiles while hovered.
+ * frosted outside the overview too, and its app tiles while hovered. With
+ * search on, so do the search bar, darkened, the search result cards and the
+ * hovered app results.
  */
 
 import Clutter from 'gi://Clutter';
@@ -26,6 +28,10 @@ import St from 'gi://St';
 import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {AppFolderDialog, FolderIcon} from 'resource:///org/gnome/shell/ui/appDisplay.js';
+import {
+    GridSearchResult,
+    ListSearchResults,
+} from 'resource:///org/gnome/shell/ui/search.js';
 import {WorkspaceBackground} from 'resource:///org/gnome/shell/ui/workspace.js';
 
 import {SignalTracker} from '../../core/signalTracker.js';
@@ -47,6 +53,9 @@ const APP_GRID_CORNER_RADIUS = 12;
 /** Extra tint of a hovered folder tile, as the theme's hover background is gone. */
 const HOVER_TINT = 0.08;
 
+/** Dark overlay of the search bar, so its text reads over a light wallpaper. */
+const SEARCH_SHADE = 0.35;
+
 const TRANSPARENT = 'background-color: transparent;';
 
 const SHADER = `
@@ -60,6 +69,7 @@ uniform float texHeight;
 uniform float radius;
 uniform float tint;
 uniform float edge;
+uniform float shade;
 
 void main() {
     vec2 uv = cogl_tex_coord_in[0].xy;
@@ -69,7 +79,7 @@ void main() {
 
     vec4 color = texture2D(tex, uv);
     float light = tint + edge * clamp(1.0 - abs(dist + 1.0), 0.0, 1.0);
-    color.rgb = mix(color.rgb, vec3(color.a), light);
+    color.rgb = mix(color.rgb * (1.0 - shade), vec3(color.a), light);
     cogl_color_out = color * clamp(0.5 - dist, 0.0, 1.0);
 }`;
 
@@ -121,7 +131,8 @@ const FillParent = GObject.registerClass(
  *   corner radius on screen, from the panel's width and horizontal scale
  * @property {() => boolean} lit - hovered or a drop target
  * @property {() => void} restore - give the owner its own background back
- * @property {'workspace' | 'folder' | 'dock'} group - what it is on
+ * @property {'workspace' | 'folder' | 'dock' | 'search'} group - what it is on
+ * @property {number} [shade] - dark overlay, 0 to 1
  * @property {((lit: boolean) => void) | undefined} [onLit] - shown only while
  *   lit: swaps the owner's theme background for the panel
  * @property {string} state - last applied geometry, to skip unchanged frames
@@ -130,6 +141,7 @@ const FillParent = GObject.registerClass(
 export class Glass {
     #injections = new InjectionManager();
     #folderInjections = new InjectionManager();
+    #searchInjections = new InjectionManager();
     #signals = new SignalTracker();
     #dockSignals = new SignalTracker();
     /** @type {Set<Panel>} */
@@ -146,9 +158,10 @@ export class Glass {
      * @param {boolean} params.dark - dark colour scheme
      * @param {boolean} params.tinted - lighten the panels; the edge stays
      * @param {boolean} params.folders - also the app grid's folders
+     * @param {boolean} params.search - also the search bar and results
      * @param {boolean} params.dock - also the dock's workspace buttons
      */
-    constructor(backdrop, {dark, tinted, folders, dock}) {
+    constructor(backdrop, {dark, tinted, folders, search, dock}) {
         this.#backdrop = backdrop;
         this.#tint = dark ? TINT.dark : TINT.light;
         this.#tinted = tinted;
@@ -173,6 +186,7 @@ export class Glass {
         ))
             this.#attach(background);
         this.setFolders(folders);
+        this.setSearch(search);
         this.setDock(dock);
 
         this.#signals.connect(Main.overview, 'showing', () => this.#syncFrames());
@@ -198,7 +212,11 @@ export class Glass {
         const glass = this;
         for (const [klass, attach] of [
             [FolderIcon, (/** @type {any} */ icon) => glass.#attachTile(icon, 'folder')],
-            [AppFolderDialog, (/** @type {any} */ dialog) => glass.#attachDialog(dialog)],
+            [
+                AppFolderDialog,
+                (/** @type {any} */ dialog) =>
+                    glass.#attachBehind(dialog._viewBox, 'folder'),
+            ],
         ]) {
             this.#folderInjections.overrideMethod(
                 klass.prototype,
@@ -206,6 +224,43 @@ export class Glass {
                 init =>
                     /**
                      * @this {any} the new folder tile or dialog
+                     * @param {...any} args
+                     */
+                    function (...args) {
+                        init.call(this, ...args);
+                        attach(this);
+                    },
+            );
+            for (const owner of findAll(Main.layoutManager.overviewGroup, klass))
+                attach(owner);
+        }
+    }
+
+    /** @param {boolean} search */
+    setSearch(search) {
+        this.#searchInjections.clear();
+        this.#removePanels('search');
+        if (!search) return;
+
+        this.#attachBehind(Main.overview.searchEntry, 'search', SEARCH_SHADE);
+        const glass = this;
+        for (const [klass, attach] of [
+            [
+                GridSearchResult,
+                (/** @type {any} */ result) => glass.#attachTile(result, 'search', true),
+            ],
+            [
+                ListSearchResults,
+                (/** @type {any} */ results) =>
+                    glass.#attachBehind(results._container, 'search'),
+            ],
+        ]) {
+            this.#searchInjections.overrideMethod(
+                klass.prototype,
+                '_init',
+                init =>
+                    /**
+                     * @this {any} the new search result or result card
                      * @param {...any} args
                      */
                     function (...args) {
@@ -286,8 +341,8 @@ export class Glass {
      * The panel goes under the tile's content and over its padding too,
      * where the theme draws the background.
      *
-     * @param {any} icon - a FolderIcon or a dock workspace button
-     * @param {'folder' | 'dock'} group
+     * @param {any} icon - a FolderIcon, a dock button or a search result
+     * @param {Panel['group']} group
      * @param {boolean} [hoverOnly] - glass only while hovered, the theme's
      *   other states stay
      */
@@ -315,12 +370,17 @@ export class Glass {
     }
 
     /**
-     * The panel is a sibling under the dialog's box, bound to its geometry.
+     * The panel is a sibling under the box, bound to its geometry. An entry
+     * does not allocate extra children, and a box would lay it out.
      *
-     * @param {any} dialog - an AppFolderDialog
+     * @param {St.Widget} box - an open folder's box, a search result card or
+     *   the search bar
+     * @param {Panel['group']} group
+     * @param {number} [shade] - dark overlay, 0 to 1
      */
-    #attachDialog(dialog) {
-        const box = dialog._viewBox;
+    #attachBehind(box, group, shade = 0) {
+        const parent = box.get_parent();
+        if (!parent) return;
         const style = box.style;
         const panel = this.#addPanel(Main.layoutManager.primaryIndex, {
             radius: (width, sx) => themeRadius(box) * sx,
@@ -328,7 +388,8 @@ export class Glass {
             restore: () => {
                 box.style = style;
             },
-            group: 'folder',
+            group,
+            shade,
         });
         if (!panel) return;
         panel.actor.add_constraint(
@@ -337,13 +398,13 @@ export class Glass {
                 coordinate: Clutter.BindCoordinate.ALL,
             }),
         );
-        dialog.child.insert_child_below(panel.actor, box);
+        parent.insert_child_below(panel.actor, box);
         box.style = `${style ?? ''}${TRANSPARENT}`;
     }
 
     /**
      * @param {number} monitorIndex
-     * @param {Pick<Panel, 'radius' | 'lit' | 'restore' | 'group' | 'onLit'>} owner
+     * @param {Pick<Panel, 'radius' | 'lit' | 'restore' | 'group' | 'onLit' | 'shade'>} owner
      * @returns {Panel | null} not yet in the stage
      */
     #addPanel(monitorIndex, owner) {
@@ -446,6 +507,7 @@ export class Glass {
                 ((this.#tinted ? this.#tint.tint : 0) + (lit ? HOVER_TINT : 0)) *
                 progress,
             edge: this.#tint.edge * progress,
+            shade: (panel.shade ?? 0) * progress,
         });
     }
 
@@ -455,6 +517,7 @@ export class Glass {
         this.#frameId = 0;
         this.#injections.clear();
         this.#folderInjections.clear();
+        this.#searchInjections.clear();
         for (const {actor, restore} of [...this.#panels]) {
             actor.destroy();
             restore();
