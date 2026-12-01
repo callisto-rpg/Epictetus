@@ -124,6 +124,28 @@ export async function run() {
     settings.set_boolean('overview-empty-workspace', true);
     await switchExpectingNoOverview(1, 'back on the window');
 
+    step('workspace thumbnails hidden by default, shown with the option off');
+    const thumbnails = () => Main.overview._overview._controls._thumbnailsBox;
+    const showOverview = async () => {
+        Main.overview.show();
+        await waitFor(
+            () => Main.overview.visible && !Main.overview.animationInProgress,
+            'overview shown',
+        );
+    };
+    await showOverview();
+    await waitFor(() => !thumbnails().visible, 'thumbnails hidden');
+    assert(!thumbnails().shouldShow, 'thumbnails should not show');
+    settings.set_boolean('overview-hide-thumbnails', false);
+    await waitFor(() => thumbnails().visible, 'thumbnails back with the option off');
+    settings.set_boolean('overview-hide-thumbnails', true);
+    await waitFor(() => !thumbnails().visible, 'thumbnails hidden again');
+    settings.set_boolean('overview-enabled', false);
+    await waitFor(() => thumbnails().visible, 'thumbnails back with the feature off');
+    settings.set_boolean('overview-enabled', true);
+    await waitFor(() => !thumbnails().visible, 'thumbnails hidden with the feature on');
+    await hideOverview();
+
     step('startup override is undone if the shell has not used it yet');
     const layout = Main.layoutManager;
     const {default: OverviewFeature} = await import(
@@ -156,10 +178,15 @@ export async function run() {
     await Scripting.sleep(200);
     await switchTo(2);
     await waitFor(() => Main.overview.visible, 'still works after toggling');
+    await waitFor(
+        () => !Main.overview.animationInProgress && !thumbnails().visible,
+        'thumbnails still hidden after toggling',
+    );
     await hideOverview();
 
     settings.set_boolean('overview-enabled', false);
     await Scripting.sleep(200);
+    assert(thumbnails().shouldShow, 'final: thumbnails should show');
     await switchExpectingNoOverview(0, 'final: feature off');
     step('ALL PASSED');
 }

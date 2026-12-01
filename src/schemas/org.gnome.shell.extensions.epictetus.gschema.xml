@@ -429,6 +429,11 @@
       <default>true</default>
       <summary>Show the overview when switching to an empty workspace</summary>
     </key>
+    <key name="overview-hide-thumbnails" type="b">
+      <default>true</default>
+      <summary>Hide the workspace thumbnails</summary>
+      <description>The row of small workspaces above the overview's workspaces.</description>
+    </key>
 
     <!-- Shell styling -->
     <key name="shellstyle-enabled" type="b">
