@@ -527,7 +527,8 @@ export class Dock {
         const shown = new Set();
         const n = workspaceManager.n_workspaces;
         const newButtons =
-            this.#newWorkspaceButtons && Meta.prefs_get_dynamic_workspaces();
+            (this.#newWorkspaceButtons || this.#drag !== null) &&
+            Meta.prefs_get_dynamic_workspaces();
         for (let i = 0; i < n; i++) {
             const workspace = workspaceManager.get_workspace_by_index(i);
             if (workspace === active) continue;
@@ -795,6 +796,8 @@ export class Dock {
         };
         DND.addDragMonitor(monitor);
         this.#drag = {app, item, monitor};
+        // The "+" buttons are drop targets even when the setting hides them.
+        if (!this.#newWorkspaceButtons) this.#queueUpdate();
         this.#onChange();
     }
 
