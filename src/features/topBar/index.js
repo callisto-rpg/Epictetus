@@ -7,7 +7,8 @@
  * a keyboard shortcut or pressure against the top edge. A revealed bar hides
  * again after a delay. Pulling on past the revealed bar unrolls a menu
  * (topbar-swipe-menu) under the finger; a three-finger swipe up rolls any
- * open top bar menu back up.
+ * open top bar menu back up. With topbar-autohide off the bar stays shown
+ * and in place, and the swipe goes straight to the menu.
  *
  * Sources: Hide Top Bar (see panelController.js and CREDITS.md).
  */
@@ -75,8 +76,8 @@ export default class TopBarFeature extends Feature {
     _injections = null;
 
     enable() {
-        this._panel = new PanelController(this.settings.get_double('topbar-hide-delay'));
-        this._panel.start();
+        this.onSettingsChanged(['topbar-autohide'], () => this._syncAutohide());
+        this._syncAutohide();
 
         this._touchpadSettings = new Gio.Settings({
             schema_id: 'org.gnome.desktop.peripherals.touchpad',
@@ -151,7 +152,8 @@ export default class TopBarFeature extends Feature {
         this._syncWorkspaceSwitcher();
 
         this.onSettingsChanged(['topbar-hide-delay'], () => {
-            this._panel.hideDelay = this.settings.get_double('topbar-hide-delay');
+            if (this._panel)
+                this._panel.hideDelay = this.settings.get_double('topbar-hide-delay');
         });
         this.debug('enabled');
     }
@@ -187,10 +189,23 @@ export default class TopBarFeature extends Feature {
         if (switcher) switcher.visible = !hide;
     }
 
-    /** @returns {boolean} */
+    _syncAutohide() {
+        const autohide = this.settings.get_boolean('topbar-autohide');
+        if (autohide && !this._panel) {
+            this._panel = new PanelController(
+                this.settings.get_double('topbar-hide-delay'),
+            );
+            this._panel.start();
+        } else if (!autohide && this._panel) {
+            this._panel.destroy();
+            this._panel = null;
+        }
+    }
+
+    /** @returns {boolean} a swipe, the shortcut or pressure can act */
     _canReveal() {
         return (
-            this._panel.canReveal &&
+            (this._panel ? this._panel.canReveal : !Main.overview.visible) &&
             Main.actionMode === Shell.ActionMode.NORMAL &&
             !Main.layoutManager.primaryMonitor?.inFullscreen
         );
@@ -198,12 +213,14 @@ export default class TopBarFeature extends Feature {
 
     /** @param {string} trigger - for the debug log */
     _reveal(trigger) {
+        if (!this._panel) return;
         this.debug(`reveal (${trigger})`);
         this._panel.reveal();
     }
 
     _onSwipeBegin() {
-        this._dragStart = this._panel.beginDrag();
+        // A bar that stays shown is fully revealed.
+        this._dragStart = this._panel?.beginDrag() ?? 1;
         this._dragProgress = this._dragStart;
         this._menuTried = false;
     }
@@ -215,7 +232,7 @@ export default class TopBarFeature extends Feature {
             0,
             MENU_START + MENU_SPAN,
         );
-        this._panel.drag(this._dragProgress);
+        this._panel?.drag(this._dragProgress);
 
         const unroll = (this._dragProgress - MENU_START) / MENU_SPAN;
         if (unroll > 0 && !this._menuTried) this._openMenu();
@@ -227,12 +244,12 @@ export default class TopBarFeature extends Feature {
         if (this._unroll?.active && this._unroll.progress >= MENU_KEEP) {
             this.debug('swipe: unrolled menu');
             this._unroll.unroll();
-            this._panel.reveal();
+            this._panel?.reveal();
             return;
         }
         if (this._unroll?.active) this._unroll.rollUp();
         if (this._dragProgress >= OPEN_PROGRESS) this._reveal('swipe');
-        else this._panel.conceal();
+        else this._panel?.conceal();
     }
 
     /** @param {import('resource:///org/gnome/shell/ui/popupMenu.js').PopupMenu} menu */
@@ -320,7 +337,7 @@ export default class TopBarFeature extends Feature {
             Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
             Shell.ActionMode.NORMAL,
             () => {
-                if (!this._canReveal()) return;
+                if (!this._canReveal() || !this._panel) return;
                 this.debug('shortcut');
                 this._panel.toggle();
             },

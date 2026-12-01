@@ -408,6 +408,24 @@ export async function run() {
     assert(hidden(), 'gesture off: swipe ignored');
     settings.set_boolean('topbar-gesture-enabled', true);
 
+    step('autohide off: the bar stays, the extended swipe still opens the menu');
+    settings.set_boolean('topbar-autohide', false);
+    await assertDesktopRestored('autohide off');
+    swipe(feature._gesture, longPull);
+    await waitFor(
+        () => menu.isOpen && !menu.actor.has_clip,
+        'autohide off: menu unrolled',
+    );
+    swipe(feature._rollUpGesture, [-10, -300]);
+    await waitFor(() => !menu.isOpen, 'autohide off: swipe up rolls it up');
+    assert(shown(), 'autohide off: bar still shown');
+    await pressKeys(kbd, [Clutter.KEY_Super_L, Clutter.KEY_z]);
+    await Scripting.sleep(400);
+    assert(shown() && !peek(), 'autohide off: shortcut leaves the bar alone');
+    settings.set_boolean('topbar-autohide', true);
+    await waitFor(hidden, 'autohide on: hidden again');
+    await waitFor(() => workArea().y === primary().y, 'autohide on: strut removed');
+
     feature.destroy();
     await assertDesktopRestored('test feature destroyed');
 
