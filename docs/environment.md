@@ -53,7 +53,7 @@ sudo apt install mutter-dev-bin
 
 ```sh
 XDG_CONFIG_HOME=<empty tmp dir> dbus-run-session -- sh -c '
-  gsettings set org.gnome.shell enabled-extensions "[\"epictetus@callisto-rpg\"]"
+  gsettings set org.gnome.shell enabled-extensions "[\"Epictetus@Callisto-RPG\"]"
   gnome-shell --headless --wayland --no-x11 --wayland-display=epictetus-test \
               --virtual-monitor 1280x720 &
   ...gsettings / gnome-extensions commands...'

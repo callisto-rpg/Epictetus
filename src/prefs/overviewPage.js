@@ -115,7 +115,7 @@ export function buildOverviewPage(settings) {
     const searchRow = new Adw.SwitchRow({
         title: _('Apply effects to Dash search'),
         subtitle: _(
-            'The search bar, hovered results and result cards are glass panels too. The search bar is darkened.',
+            'The search bar, app results, hovered results and result cards are glass panels too. The search bar is darkened.',
         ),
     });
     settings.bind(

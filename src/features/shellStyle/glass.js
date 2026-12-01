@@ -17,8 +17,8 @@
  * dialog get the same panel in place of their theme background. With the
  * dock following the overview, so do the dock's workspace buttons, fully
  * frosted outside the overview too, and its app tiles while hovered. With
- * search on, so do the search bar, darkened, the search result cards and the
- * hovered app results.
+ * search on, so do the search bar, darkened, the search result cards, the app
+ * results and the hovered list results.
  */
 
 import Clutter from 'gi://Clutter';
@@ -29,7 +29,8 @@ import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {AppFolderDialog, FolderIcon} from 'resource:///org/gnome/shell/ui/appDisplay.js';
 import {
-    GridSearchResult,
+    GridSearchResults,
+    ListSearchResult,
     ListSearchResults,
 } from 'resource:///org/gnome/shell/ui/search.js';
 import {WorkspaceBackground} from 'resource:///org/gnome/shell/ui/workspace.js';
@@ -121,6 +122,33 @@ const FillParent = GObject.registerClass(
 );
 
 /**
+ * Allocates the box of a sibling, its margins excluded. The parent's layout
+ * would give the panel its own box, and BindConstraint does not override it.
+ * The parent allocates the panel before its sibling, so the panel is
+ * allocated again once the sibling has its box.
+ */
+const SameBox = GObject.registerClass(
+    class EpictetusSameBox extends Clutter.Constraint {
+        /** @param {Clutter.Actor} source - a sibling */
+        constructor(source) {
+            super();
+            this._source = source;
+        }
+
+        /**
+         * @param {Clutter.Actor} actor
+         * @param {Clutter.ActorBox} box
+         */
+        vfunc_update_allocation(actor, box) {
+            const {x1, y1, x2, y2} = this._source.allocation;
+            // A hidden result card was never allocated: its box is inverted.
+            if (x2 < x1 || y2 < y1) box.init_rect(0, 0, 0, 0);
+            else box.init_rect(x1, y1, x2 - x1, y2 - y1);
+        }
+    },
+);
+
+/**
  * @typedef {object} Panel
  * @property {Clutter.Actor} actor
  * @property {Clutter.Clone[]} layers - backdrop and frost clones
@@ -129,7 +157,7 @@ const FillParent = GObject.registerClass(
  * @property {number} monitorIndex
  * @property {(width: number, sx: number, progress: number) => number} radius
  *   corner radius on screen, from the panel's width and horizontal scale
- * @property {() => boolean} lit - hovered or a drop target
+ * @property {() => boolean} lit - hovered, selected or a drop target
  * @property {() => void} restore - give the owner its own background back
  * @property {'workspace' | 'folder' | 'dock' | 'search'} group - what it is on
  * @property {number} [shade] - dark overlay, 0 to 1
@@ -244,23 +272,22 @@ export class Glass {
 
         this.#attachBehind(Main.overview.searchEntry, 'search', SEARCH_SHADE);
         const glass = this;
+        const attachCard = (/** @type {any} */ results) =>
+            glass.#attachBehind(results._container, 'search');
+        const attachItem = (/** @type {any} */ item) =>
+            glass.#attachTile(item, 'search', true);
+        // App results are AppIcons, made by the app provider, not GridSearchResults.
+        const attachIcon = (/** @type {any} */ icon) => glass.#attachTile(icon, 'search');
         for (const [klass, attach] of [
-            [
-                GridSearchResult,
-                (/** @type {any} */ result) => glass.#attachTile(result, 'search', true),
-            ],
-            [
-                ListSearchResults,
-                (/** @type {any} */ results) =>
-                    glass.#attachBehind(results._container, 'search'),
-            ],
+            [ListSearchResults, attachCard],
+            [ListSearchResult, attachItem],
         ]) {
             this.#searchInjections.overrideMethod(
                 klass.prototype,
                 '_init',
                 init =>
                     /**
-                     * @this {any} the new search result or result card
+                     * @this {any} the new result card or list item
                      * @param {...any} args
                      */
                     function (...args) {
@@ -268,8 +295,34 @@ export class Glass {
                         attach(this);
                     },
             );
-            for (const owner of findAll(Main.layoutManager.overviewGroup, klass))
-                attach(owner);
+        }
+        this.#searchInjections.overrideMethod(
+            GridSearchResults.prototype,
+            '_createResultDisplay',
+            create =>
+                /**
+                 * @this {any} the grid of results
+                 * @param {...any} args
+                 */
+                function (...args) {
+                    const display = create.call(this, ...args);
+                    if (display) attachIcon(display);
+                    return display;
+                },
+        );
+        // Results are kept unparented while not shown.
+        for (const results of findAll(
+            Main.layoutManager.overviewGroup,
+            ListSearchResults,
+        )) {
+            attachCard(results);
+            for (const item of Object.values(results._resultDisplays)) attachItem(item);
+        }
+        for (const results of findAll(
+            Main.layoutManager.overviewGroup,
+            GridSearchResults,
+        )) {
+            for (const icon of Object.values(results._resultDisplays)) attachIcon(icon);
         }
     }
 
@@ -351,7 +404,11 @@ export class Glass {
         const transparent = `${style ?? ''}${TRANSPARENT}`;
         const panel = this.#addPanel(Main.layoutManager.primaryIndex, {
             radius: (width, sx) => themeRadius(icon) * sx,
-            lit: () => icon.hover || icon.has_style_pseudo_class('drop'),
+            // A search result is selected by the keyboard.
+            lit: () =>
+                icon.hover ||
+                icon.has_style_pseudo_class('drop') ||
+                icon.has_style_pseudo_class('selected'),
             restore: () => {
                 icon.style = style;
             },
@@ -392,11 +449,11 @@ export class Glass {
             shade,
         });
         if (!panel) return;
-        panel.actor.add_constraint(
-            new Clutter.BindConstraint({
-                source: box,
-                coordinate: Clutter.BindCoordinate.ALL,
-            }),
+        panel.actor.add_constraint(new SameBox(box));
+        box.connectObject(
+            'notify::allocation',
+            () => panel.actor.allocate(box.allocation),
+            panel.actor,
         );
         parent.insert_child_below(panel.actor, box);
         box.style = `${style ?? ''}${TRANSPARENT}`;

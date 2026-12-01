@@ -11,7 +11,7 @@ import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 
-const UUID = 'epictetus@callisto-rpg';
+const UUID = 'Epictetus@Callisto-RPG';
 const ROLES = ['epictetus-overview', 'epictetus-applications', 'epictetus-places'];
 
 export const METRICS = {};

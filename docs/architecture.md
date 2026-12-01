@@ -86,7 +86,7 @@ and tab when it is implemented.
 ## Build and ship
 
 `src/` is exactly what ships. `make build` copies it plus `CREDITS.md` to
-`build/epictetus@callisto-rpg/` and compiles the schema. `make pack` zips that
+`build/Epictetus@Callisto-RPG/` and compiles the schema. `make pack` zips that
 with `gnome-extensions pack` (default files, `core/ features/ prefs/ CREDITS.md`
 and the schema XML). New top-level dirs under `src/` must be added to
 `EXTRA_DIRS` in the Makefile.

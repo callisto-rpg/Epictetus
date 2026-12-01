@@ -13,11 +13,12 @@ import {AppFolderDialog, FolderIcon} from 'resource:///org/gnome/shell/ui/appDis
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 import {
-    GridSearchResult,
+    GridSearchResults,
+    ListSearchResult,
     ListSearchResults,
 } from 'resource:///org/gnome/shell/ui/search.js';
 
-const UUID = 'epictetus@callisto-rpg';
+const UUID = 'Epictetus@Callisto-RPG';
 
 export const METRICS = {};
 
@@ -218,7 +219,11 @@ export async function run() {
         findNamed(overviewGroup(), 'epictetus-glass').filter(
             p =>
                 p.get_next_sibling() === entry() ||
-                p.get_parent() instanceof GridSearchResult ||
+                p.get_parent() instanceof ListSearchResult ||
+                p
+                    .get_parent()
+                    ?.get_parent()
+                    ?.has_style_class_name?.('grid-search-results') ||
                 p.get_next_sibling()?.has_style_class_name?.('search-section-content'),
         );
     await showOverview();
@@ -227,10 +232,9 @@ export async function run() {
     await Scripting.sleep(200);
     assert(behind(entry())?.name === 'epictetus-glass', 'search bar glass');
     assert(entry().style.includes('transparent'), 'search bar background off');
-    assert(
-        behind(entry()).width === entry().width && entry().width > 0,
-        'search bar glass has its size',
-    );
+    const sameBox = (/** @type {any} */ a, /** @type {any} */ b) =>
+        b.width > 0 && a.allocation.equal(b.allocation);
+    assert(sameBox(behind(entry()), entry()), 'search bar glass on the entry');
     entry().set_text('settings');
     await waitFor(
         () => findAll(overviewGroup(), ListSearchResults).some(r => r.visible),
@@ -244,11 +248,27 @@ export async function run() {
             'result card glass',
         );
         assert(results._container.style.includes('transparent'), 'card background off');
+        if (results.visible)
+            assert(
+                sameBox(behind(results._container), results._container),
+                'card glass box',
+            );
     }
-    for (const result of findAll(overviewGroup(), GridSearchResult)) {
-        const panel = result.get_first_child();
-        assert(panel.name === 'epictetus-glass', 'app result glass');
-        assert(panel.opacity === 0 || result.hover, 'app result glass only on hover');
+    const icons = findAll(overviewGroup(), GridSearchResults).flatMap(r =>
+        Object.values(r._resultDisplays),
+    );
+    assert(icons.length > 0, 'app results');
+    for (const icon of icons) {
+        assert(icon.get_first_child()?.name === 'epictetus-glass', 'app result glass');
+        assert(icon.style.includes('transparent'), 'app result background off');
+    }
+    for (const item of findAll(overviewGroup(), ListSearchResult)) {
+        const panel = item.get_first_child();
+        assert(panel.name === 'epictetus-glass', 'list result glass');
+        assert(
+            panel.opacity === 0 || item.hover || item.has_style_pseudo_class('selected'),
+            'list result glass only when lit',
+        );
     }
     await screenshot('search');
     settings.set_boolean('shellstyle-glass-search', false);
@@ -279,11 +299,9 @@ export async function run() {
         );
     settings.set_boolean('dock-enabled', true);
     await waitFor(() => dockButtons().length > 0, 'dock workspace buttons');
-    assert(dockGlass().length === 0, 'off by default: no dock glass');
-    settings.set_boolean('dock-follow-overview-theme', true);
     await waitFor(
         () => dockGlass().length === dockButtons().length,
-        'a glass panel on every workspace button',
+        'on by default: a glass panel on every workspace button',
     );
     assert(
         dockButtons().every(b => b.style?.includes('transparent')),

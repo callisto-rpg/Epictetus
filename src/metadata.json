@@ -1,5 +1,5 @@
 {
-    "uuid": "epictetus@callisto-rpg",
+    "uuid": "Epictetus@Callisto-RPG",
     "name": "Epictetus",
     "description": "An opinionated interface for Gnome Shell: Hide visual clutter while making full use of corners, gestures, and virtual workspaces.",
     "shell-version": ["50"],

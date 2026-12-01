@@ -476,7 +476,7 @@
     <key name="shellstyle-glass-search" type="b">
       <default>true</default>
       <summary>Glass search</summary>
-      <description>With glass workspaces, the overview's search bar (darkened), its hovered results and its result cards are glass panels too.</description>
+      <description>With glass workspaces, the overview's search bar (darkened), its app results, its hovered results and its result cards are glass panels too.</description>
     </key>
 
   </schema>
