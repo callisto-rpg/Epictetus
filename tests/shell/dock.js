@@ -15,7 +15,7 @@ import * as Dash from 'resource:///org/gnome/shell/ui/dash.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 
-const UUID = 'epictetus@callisto-rpg';
+const UUID = 'Epictetus@Callisto-RPG';
 
 export const METRICS = {};
 

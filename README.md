@@ -5,7 +5,7 @@ screen corners and screen space.
 
 This is an **opinionated** project: While every setting can be toggled on and off,
 every feature is designed to work together to form a cohesive desktop intended for
-a specific work-flow. 
+a specific work-flow.
 
 > Status: Working
 
@@ -13,16 +13,16 @@ a specific work-flow.
 
 - **Top bar**: hidden on the desktop so windows get the full height, and
   shown in the overview. A downwards three-finger swipe reveals it, with an
-  aditional swipe to open a menu.  `Super`+`Z` or by pushing the pointer against
+  aditional swipe to open a menu. `Super`+`Z` or by pushing the pointer against
   the top edge also works
 
 - **Epictetus menu**: an Applications menu with shortcuts and a couple useful
   features (such as force quit) and a Places menu where folders and ejectable
-  drives are added for that classic GNOME vibe. 
+  drives are added for that classic GNOME vibe.
 
 - **Dock**: The dock is reinvented to allow easy navigation that respects your use
 - of multiple workspaces. It show both the apps on the current workspace and a hint
-- of what's on your other workspaces. 
+- of what's on your other workspaces.
 
 - **Overview tweaks**: open the overview at login, and when you switch
   to a workspace without windows. Each can be turned off.

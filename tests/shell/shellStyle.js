@@ -17,7 +17,7 @@ import {
     ListSearchResults,
 } from 'resource:///org/gnome/shell/ui/search.js';
 
-const UUID = 'epictetus@callisto-rpg';
+const UUID = 'Epictetus@Callisto-RPG';
 
 export const METRICS = {};
 

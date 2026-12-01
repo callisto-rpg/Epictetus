@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 callisto-rpg
 
-UUID        := epictetus@callisto-rpg
+UUID        := Epictetus@Callisto-RPG
 SCHEMA      := org.gnome.shell.extensions.epictetus.gschema.xml
 BUILD_DIR   := build/$(UUID)
 DIST_DIR    := dist

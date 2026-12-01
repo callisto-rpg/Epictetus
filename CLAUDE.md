@@ -11,8 +11,8 @@ product decisions (conflict warnings, triggers, primary monitor only) are in
 - Source: `~/Documents/Dev/Epictetus/`. Shipped code lives in `src/`. What is in
   `src/` is what runs: plain JavaScript ES modules with JSDoc types, no
   TypeScript, no transpile step.
-- UUID `epictetus@callisto-rpg`; installed to
-  `~/.local/share/gnome-shell/extensions/epictetus@callisto-rpg/`.
+- UUID `Epictetus@Callisto-RPG`; installed to
+  `~/.local/share/gnome-shell/extensions/Epictetus@Callisto-RPG/`.
 - GSettings schema `org.gnome.shell.extensions.epictetus`, path
   `/org/gnome/shell/extensions/epictetus/`.
 - Target **GNOME Shell 50 only** (`"shell-version": ["50"]`). The machine runs 50.1
@@ -93,7 +93,7 @@ make enable         # gnome-extensions enable, or writes enabled-extensions on f
 make run-nested     # install + devkit shell (needs: sudo apt install mutter-dev-bin)
 make log            # follow journal, filtered to Epictetus
 make prefs          # open preferences (extension must be known to the running shell)
-make pack           # dist/epictetus@callisto-rpg.shell-extension.zip for EGO
+make pack           # dist/Epictetus@Callisto-RPG.shell-extension.zip for EGO
 make test           # test-unit + test-shell (headless shell, see Testing)
 make uninstall | disable | clean
 ```
@@ -108,7 +108,7 @@ make uninstall | disable | clean
 
 - **Real session (Wayland):** `make install && make enable`, then log out and back
   in. A new or changed extension is only loaded at login. Then
-  `gnome-extensions info epictetus@callisto-rpg` should say `State: ACTIVE`, and
+  `gnome-extensions info Epictetus@Callisto-RPG` should say `State: ACTIVE`, and
   `make log` shows messages (turn on Debug logging in prefs).
 - **Devkit (nested window):** `make run-nested` runs
   `dbus-run-session gnome-shell --devkit --wayland`. Requires `mutter-dev-bin`.

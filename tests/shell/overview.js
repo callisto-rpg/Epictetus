@@ -10,7 +10,7 @@ import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 
-const UUID = 'epictetus@callisto-rpg';
+const UUID = 'Epictetus@Callisto-RPG';
 
 export const METRICS = {};
 
