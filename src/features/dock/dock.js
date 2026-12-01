@@ -4,6 +4,7 @@
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
+import Mtk from 'gi://Mtk';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
@@ -93,6 +94,7 @@ export class Dock {
     #signals = new SignalTracker();
     #workspaceSignals = new SignalTracker();
     #attentionSignals = new SignalTracker();
+    #minimizeSignals = new SignalTracker();
     /** @type {Map<Shell.App, Dash.DashItemContainer>} */
     #items = new Map();
     /** @type {Map<Meta.Workspace, GridEntry>} */
@@ -494,6 +496,15 @@ export class Dock {
         for (const window of this.#windowsOf(active)) {
             const app = tracker.get_window_app(window);
             if (app) windowCounts.set(app, (windowCounts.get(app) ?? 0) + 1);
+        }
+        // The shell's minimize animation heads for the window's icon geometry.
+        this.#minimizeSignals.disconnectAll();
+        for (const window of this.#windowsOf(active)) {
+            this.#minimizeSignals.connect(window, 'notify::minimized', () => {
+                const item = this.#items.get(tracker.get_window_app(window));
+                if (!window.minimized || !item) return;
+                window.set_icon_geometry(new Mtk.Rectangle(stageRect(item)));
+            });
         }
         apps.forEach((app, i) =>
             this.#dots.get(items[i])?.setCount(windowCounts.get(app) ?? 0),
@@ -926,6 +937,7 @@ export class Dock {
         this.#flights.finish();
         this.#attention.destroy();
         this.#attentionSignals.disconnectAll();
+        this.#minimizeSignals.disconnectAll();
         this.#workspaceSignals.disconnectAll();
         this.#signals.disconnectAll();
         this.#items.clear();
