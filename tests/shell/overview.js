@@ -9,6 +9,7 @@ import GLib from 'gi://GLib';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
+import {WindowPreview} from 'resource:///org/gnome/shell/ui/windowPreview.js';
 
 const UUID = 'Epictetus@Callisto-RPG';
 
@@ -146,6 +147,25 @@ export async function run() {
     await waitFor(() => !thumbnails().visible, 'thumbnails hidden with the feature on');
     await hideOverview();
 
+    step('window captions never show');
+    await switchTo(1);
+    await showOverview();
+    const previews = () => findAll(Main.layoutManager.overviewGroup, WindowPreview);
+    assert(previews().length > 0, 'a window preview');
+    for (const preview of previews()) {
+        preview.showOverlay(false);
+        assert(!preview._title.visible, 'caption hidden with the overlay');
+        preview.hideOverlay(false);
+    }
+    settings.set_boolean('overview-enabled', false);
+    for (const preview of previews()) {
+        preview.showOverlay(false);
+        assert(preview._title.visible, 'caption shown with the feature off');
+        preview.hideOverlay(false);
+    }
+    settings.set_boolean('overview-enabled', true);
+    await hideOverview();
+
     step('startup override is undone if the shell has not used it yet');
     const layout = Main.layoutManager;
     const {default: OverviewFeature} = await import(
@@ -189,6 +209,16 @@ export async function run() {
     assert(thumbnails().shouldShow, 'final: thumbnails should show');
     await switchExpectingNoOverview(0, 'final: feature off');
     step('ALL PASSED');
+}
+
+/**
+ * @param {any} actor
+ * @param {Function} klass
+ * @returns {any[]} the instances of klass under actor
+ */
+function findAll(actor, klass) {
+    if (actor instanceof klass) return [actor];
+    return actor.get_children().flatMap(child => findAll(child, klass));
 }
 
 export function finish() {}
