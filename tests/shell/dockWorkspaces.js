@@ -175,10 +175,9 @@ export async function run() {
         () => Main.overview.visible && Main.overview.dash.showAppsButton.checked,
         'click opens the app grid',
     );
-    await waitFor(() => showApps.toggleButton.checked, 'button checked in the app grid');
+    assert(!showApps.toggleButton.checked, 'no checked background in the app grid');
     Main.overview.hide();
     await waitFor(() => !Main.overview.visible, 'overview hidden');
-    await waitFor(() => !showApps.toggleButton.checked, 'button unchecked');
     manager().get_workspace_by_index(0).activate(global.get_current_time());
     await waitFor(() => settled() && order() === 'N|A|N', 'back on the app workspace');
     await parkPointer();

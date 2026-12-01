@@ -563,7 +563,8 @@ export class Dock {
 
     /**
      * The shell's own button, showing the app grid like the dash's. The
-     * overview's hidden dash keeps the grid state, so the button mirrors it.
+     * overview's hidden dash keeps the grid state. The button does not mirror
+     * it: the theme would give it a background in the app grid.
      *
      * @returns {Dash.ShowAppsIcon}
      */
@@ -574,12 +575,6 @@ export class Dock {
         const button = item.toggleButton;
         button.add_style_class_name('overview-tile');
         button.toggle_mode = false;
-        Main.overview.dash.showAppsButton.bind_property(
-            'checked',
-            button,
-            'checked',
-            GObject.BindingFlags.SYNC_CREATE,
-        );
         button.connect('clicked', () => {
             item.hideLabel();
             if (Main.overview.visible) {
