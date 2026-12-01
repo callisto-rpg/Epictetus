@@ -4,7 +4,7 @@
 /*
  * Overview tweaks: open the overview at login, and whenever the active
  * workspace changes to one without windows. Optionally hide the workspace
- * thumbnails.
+ * thumbnails. Window captions never show.
  */
 
 import GLib from 'gi://GLib';
@@ -13,6 +13,7 @@ import Shell from 'gi://Shell';
 
 import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {WindowPreview} from 'resource:///org/gnome/shell/ui/windowPreview.js';
 import {ThumbnailsBox} from 'resource:///org/gnome/shell/ui/workspaceThumbnail.js';
 
 import {Feature} from '../../core/feature.js';
@@ -20,6 +21,7 @@ import {Feature} from '../../core/feature.js';
 export default class OverviewFeature extends Feature {
     #laterId = 0;
     #injections = new InjectionManager();
+    #captionInjections = new InjectionManager();
     /** The shell's own start-in-overview choice, while we override it. */
     #startInOverview = /** @type {boolean | null} */ (null);
 
@@ -38,6 +40,7 @@ export default class OverviewFeature extends Feature {
             this.#syncThumbnails(),
         );
         this.#syncThumbnails();
+        this.#hideCaptions();
         this.debug('enabled');
     }
 
@@ -50,6 +53,12 @@ export default class OverviewFeature extends Feature {
         this.#startInOverview = null;
         this.#injections.clear();
         this.#updateThumbnails();
+        this.#captionInjections.clear();
+        for (const preview of findAll(Main.layoutManager.overviewGroup, WindowPreview)) {
+            if (!preview._overlayShown) continue;
+            preview._title.opacity = 255;
+            preview._title.show();
+        }
         this.debug('disabled');
     }
 
@@ -79,6 +88,29 @@ export default class OverviewFeature extends Feature {
     #updateThumbnails() {
         for (const box of findAll(Main.layoutManager.overviewGroup, ThumbnailsBox))
             box._updateShouldShow();
+    }
+
+    /** The shell shows a window's caption (.window-caption) with its overlay, on hover. */
+    #hideCaptions() {
+        const hide = (/** @type {any} */ preview) => {
+            preview._title.remove_all_transitions();
+            preview._title.hide();
+        };
+        this.#captionInjections.overrideMethod(
+            WindowPreview.prototype,
+            'showOverlay',
+            showOverlay =>
+                /**
+                 * @this {any} a WindowPreview
+                 * @param {boolean} animate
+                 */
+                function (animate) {
+                    showOverlay.call(this, animate);
+                    hide(this);
+                },
+        );
+        for (const preview of findAll(Main.layoutManager.overviewGroup, WindowPreview))
+            hide(preview);
     }
 
     /** @returns {boolean} whether the startup animation has picked desktop or overview */
