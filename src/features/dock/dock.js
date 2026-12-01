@@ -20,7 +20,11 @@ import {RunningDots} from './runningDots.js';
 import {WorkspaceGrid} from './workspaceGrid.js';
 import {WorkspaceMenu} from './workspaceMenu.js';
 
+/** At the default size (dock-size 100). */
 const ICON_SIZE = 48;
+/** stylesheet.css: the dock's min-height and the separators' height, at the default size. */
+const DOCK_HEIGHT = 66;
+const SEPARATOR_HEIGHT = 40;
 
 /**
  * @typedef {object} GridEntry
@@ -104,6 +108,7 @@ export class Dock {
     #names = null;
     /** @type {Meta.Workspace | null} */
     #active = null;
+    #scale = 1;
     #flights = new IconFlights(ICON_SIZE);
     /** @type {St.Widget} */
     #separatorLeft;
@@ -224,14 +229,53 @@ export class Dock {
      * @param {boolean} options.tooltips - labels on hover
      * @param {import('./workspaceNames.js').WorkspaceNames | null} options.names -
      *   workspace names, which can then be edited by a right click
+     * @param {number} options.size - percent of the default size
      */
-    setOptions({newWorkspaceButtons, appGridButton, clickMinimize, tooltips, names}) {
+    setOptions({
+        newWorkspaceButtons,
+        appGridButton,
+        clickMinimize,
+        tooltips,
+        names,
+        size,
+    }) {
+        this.#setScale(size / 100);
         this.#newWorkspaceButtons = newWorkspaceButtons;
         this.#appGridButton = appGridButton;
         this.#clickMinimize = clickMinimize;
         this.#tooltips = tooltips;
         this.#names = names;
         this.#queueUpdate();
+    }
+
+    /**
+     * Icons are drawn at their size, so a new size makes new items.
+     *
+     * @param {number} scale
+     */
+    #setScale(scale) {
+        if (scale === this.#scale) return;
+        this.#scale = scale;
+        this.#flights.finish();
+        this.#flights = new IconFlights(this.#iconSize);
+        this.#syncAttention(new Set());
+        for (const item of this.#items.values()) item.destroy();
+        this.#items.clear();
+        for (const {item} of this.#grids.values()) item.destroy();
+        this.#grids.clear();
+        this.#newFirst?.item.destroy();
+        this.#newFirst = null;
+        this.#appGrid?.destroy();
+        this.#appGrid = null;
+        this.actor.style = `min-height: ${Math.round(DOCK_HEIGHT * scale)}px;`;
+        for (const separator of [this.#separatorLeft, this.#separatorRight])
+            separator.style = `height: ${Math.round(SEPARATOR_HEIGHT * scale)}px;`;
+        this.#queueUpdate(false);
+    }
+
+    /** @returns {number} the app icons' size */
+    get #iconSize() {
+        return Math.round(ICON_SIZE * this.#scale);
     }
 
     /** @param {boolean} affectsStruts */
@@ -534,23 +578,27 @@ export class Dock {
         const item = new Dash.DashItemContainer();
         /** @type {GridEntry} */
         const entry = {item, grid: null, isNew: !workspace, menu: null};
-        entry.grid = new WorkspaceGrid(workspace, {
-            onActivate: () => {
-                item.hideLabel();
-                if (workspace) workspace.activate(global.get_current_time());
-                else this.#addFirstWorkspace();
+        entry.grid = new WorkspaceGrid(
+            workspace,
+            {
+                onActivate: () => {
+                    item.hideLabel();
+                    if (workspace) workspace.activate(global.get_current_time());
+                    else this.#addFirstWorkspace();
+                },
+                onMenu: () => {
+                    if (!workspace || entry.isNew || !this.#names) return;
+                    item.hideLabel();
+                    entry.menu ??= this.#createMenu(entry, workspace);
+                    const index = workspace.index();
+                    entry.menu.open(
+                        this.#names.get(index),
+                        _('Workspace %d').format(index + 1),
+                    );
+                },
             },
-            onMenu: () => {
-                if (!workspace || entry.isNew || !this.#names) return;
-                item.hideLabel();
-                entry.menu ??= this.#createMenu(entry, workspace);
-                const index = workspace.index();
-                entry.menu.open(
-                    this.#names.get(index),
-                    _('Workspace %d').format(index + 1),
-                );
-            },
-        });
+            this.#scale,
+        );
         const {actor} = entry.grid;
         item.setChild(actor);
         actor.connect('notify::hover', () => {
@@ -570,7 +618,7 @@ export class Dock {
      */
     #createAppGrid() {
         const item = new Dash.ShowAppsIcon();
-        item.icon.setIconSize(ICON_SIZE);
+        item.icon.setIconSize(this.#iconSize);
         item.setLabelText(_('Show Apps'));
         const button = item.toggleButton;
         button.add_style_class_name('overview-tile');
@@ -634,7 +682,7 @@ export class Dock {
             isDraggable: false,
             popupMenuSide: St.Side.BOTTOM,
         });
-        icon.icon.setIconSize(ICON_SIZE);
+        icon.icon.setIconSize(this.#iconSize);
         item.setChild(icon);
         // One dot per window replaces the shell's single running dot.
         icon._dot.opacity = 0;
@@ -669,6 +717,7 @@ export class Dock {
             setMenuOpen(opened);
         });
         icon.connect('destroy', () => setMenuOpen(false));
+
         return item;
     }
 

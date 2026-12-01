@@ -106,6 +106,7 @@ export default class DockFeature extends Feature {
                 'dock-click-minimize',
                 'dock-tooltips',
                 'dock-workspace-names',
+                'dock-size',
             ],
             () => this._syncOptions(),
         );
@@ -194,6 +195,7 @@ export default class DockFeature extends Feature {
             clickMinimize: this.settings.get_boolean('dock-click-minimize'),
             tooltips: this.settings.get_boolean('dock-tooltips'),
             names: this._names,
+            size: this.settings.get_int('dock-size'),
         };
     }
 

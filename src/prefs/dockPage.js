@@ -3,6 +3,7 @@
 
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
+import Gtk from 'gi://Gtk';
 
 import {gettext as _} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
@@ -41,6 +42,7 @@ export function buildDockPage(settings) {
             ],
         ),
     );
+    visibilityGroup.add(sizeRow(settings));
     page.add(visibilityGroup);
 
     const switchRow = (key, title, subtitle) => {
@@ -137,4 +139,34 @@ export function buildDockPage(settings) {
     page.add(attentionGroup);
 
     return page;
+}
+
+/**
+ * @param {Gio.Settings} settings
+ * @returns {Adw.ActionRow}
+ */
+function sizeRow(settings) {
+    const scale = new Gtk.Scale({
+        adjustment: new Gtk.Adjustment({
+            lower: 50,
+            upper: 150,
+            step_increment: 5,
+            page_increment: 10,
+        }),
+        digits: 0,
+        round_digits: 0,
+        draw_value: true,
+        value_pos: Gtk.PositionType.LEFT,
+        hexpand: true,
+        width_request: 220,
+        valign: Gtk.Align.CENTER,
+    });
+    scale.add_mark(100, Gtk.PositionType.BOTTOM, null);
+    settings.bind('dock-size', scale.adjustment, 'value', Gio.SettingsBindFlags.DEFAULT);
+    const row = new Adw.ActionRow({
+        title: _('Size'),
+        subtitle: _('Make the dock smaller or larger, in percent.'),
+    });
+    row.add_suffix(scale);
+    return row;
 }

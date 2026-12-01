@@ -409,6 +409,35 @@ export async function run() {
         'landed',
     );
 
+    step('size: icons, grids and height follow dock-size');
+    await switchTo(1);
+    await waitFor(() => items().length === appCount, 'apps of workspace 2');
+    await Scripting.waitLeisure();
+    const defaultHeight = dock().height;
+    /**
+     * @param {number} size - dock-size
+     * @param {number} appSize - app icon size
+     * @param {number} plus - the empty workspace's "+" size
+     */
+    const assertSize = async (size, appSize, plus) => {
+        settings.set_int('dock-size', size);
+        await waitFor(
+            () =>
+                items().length === appCount &&
+                items().every(i => i.child.icon.iconSize === appSize) &&
+                grids().length === 1 &&
+                gridContent(grids()[0])[0]?.icon_size === plus,
+            `icons at ${size}%`,
+        );
+        await Scripting.waitLeisure();
+    };
+    await assertSize(50, 24, 14);
+    assert(dock().height < defaultHeight, 'smaller dock');
+    await assertSize(150, 72, 34);
+    assert(dock().height > defaultHeight, 'larger dock');
+    await assertSize(100, 48, 24);
+    assert(dock().height === defaultHeight, 'default height back');
+
     step('a dot per window, up to four, the same under every app');
     await switchTo(1);
     await waitFor(() => items().length === appCount, 'apps of workspace 2');

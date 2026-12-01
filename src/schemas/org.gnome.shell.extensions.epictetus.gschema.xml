@@ -372,6 +372,12 @@
       <summary>When the dock is shown</summary>
       <description>“always”: always shown, windows stay above it. “autohide”: hidden until the pointer pushes against the bottom edge. “dodge”: hidden while a window overlaps it.</description>
     </key>
+    <key name="dock-size" type="i">
+      <range min="50" max="150"/>
+      <default>100</default>
+      <summary>Dock size</summary>
+      <description>Percent of the default size: app icons, workspace grids and the dock's height.</description>
+    </key>
     <key name="dock-attention-revealed" type="s">
       <choices>
         <choice value="none"/>
