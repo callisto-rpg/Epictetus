@@ -476,6 +476,90 @@ export async function run() {
         "the shell's single dot is hidden",
     );
 
+    step('dragging an icon reorders the apps');
+    /**
+     * @param {Clutter.Actor} from
+     * @param {number} toX - stage coordinates
+     * @param {number} toY
+     */
+    const drag = async (from, toX, toY) => {
+        const [fx, fy] = from.get_transformed_position();
+        const [fw, fh] = from.get_transformed_size();
+        const [x, y] = [fx + fw / 2, fy + fh / 2];
+        pointer.notify_absolute_motion(t(), x, y);
+        await Scripting.sleep(50);
+        pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
+        await Scripting.sleep(300);
+        for (let i = 1; i <= 10; i++) {
+            pointer.notify_absolute_motion(
+                t(),
+                x + ((toX - x) * i) / 10,
+                y + ((toY - y) * i) / 10,
+            );
+            await Scripting.sleep(30);
+        }
+        await Scripting.sleep(100);
+        pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
+        await Scripting.sleep(100);
+        await Scripting.waitLeisure();
+    };
+    // Test windows all belong to one app: another process makes a second one.
+    const otherApp = Gio.Subprocess.new(
+        [
+            'gjs',
+            '-c',
+            "imports.gi.versions.Gtk = '4.0'; const {Gtk, GLib} = imports.gi; Gtk.init();" +
+                " new Gtk.Window({title: 'Other app'}).present();" +
+                ' new GLib.MainLoop(null, false).run();',
+        ],
+        Gio.SubprocessFlags.NONE,
+    );
+    await waitFor(() => items().length === appCount + 1, 'a second app', 10000);
+    await Scripting.waitLeisure();
+    const before = items().map(i => i.child.app);
+    const last = items().at(-1);
+    const [lx, ly] = last.get_transformed_position();
+    await drag(items()[0], lx + last.width - 2, ly + last.height / 2);
+    await waitFor(() => items().every(i => i.child.opacity === 255), 'icons at rest');
+    const after = items().map(i => i.child.app);
+    assert(
+        after.at(-1) === before[0] && after[0] === before[1],
+        `first app moved last (${appNames()})`,
+    );
+    await switchTo(0);
+    await switchTo(1);
+    await waitFor(() => items().length === appCount + 1, 'apps of workspace 2 again');
+    assert(
+        items().every((i, n) => i.child.app === after[n]),
+        `order kept after switching workspaces (${appNames()})`,
+    );
+
+    step('dropping an icon on a workspace sends its windows there');
+    await waitFor(
+        () => !Main.layoutManager.uiGroup.get_children().some(isFlying),
+        'landed',
+    );
+    await waitFor(() => grids()[0]?.scale_x === 1, 'grid shown');
+    await Scripting.waitLeisure();
+    const sent = items()[0].child.app;
+    const [gridX, gridY] = grids()[0].get_transformed_position();
+    await drag(items()[0], gridX + grids()[0].width / 2, gridY + grids()[0].height / 2);
+    await waitFor(() => items().length === appCount, 'app left workspace 2');
+    assert(
+        testWindows()
+            .filter(w => tracker.get_window_app(w) === sent)
+            .every(w => w.get_workspace() === workspace(0)),
+        'its windows are on workspace 1',
+    );
+    assert(global.workspace_manager.get_active_workspace_index() === 1, 'no switch');
+    assert(shown(), 'dock still shown');
+    pointer.notify_absolute_motion(t(), primary().x + 100, primary().y + 300);
+    otherApp.force_exit();
+    await waitFor(
+        () => !testWindows().some(w => w.get_title() === 'Other app'),
+        'other app closed',
+    );
+
     step('closing the windows removes the apps');
     await Scripting.destroyTestWindows();
     await waitFor(() => testWindows().length === 0, 'windows closed');

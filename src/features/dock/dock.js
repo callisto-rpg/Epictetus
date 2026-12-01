@@ -10,6 +10,7 @@ import St from 'gi://St';
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as AppDisplay from 'resource:///org/gnome/shell/ui/appDisplay.js';
 import * as Dash from 'resource:///org/gnome/shell/ui/dash.js';
+import * as DND from 'resource:///org/gnome/shell/ui/dnd.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
@@ -83,6 +84,9 @@ const Separator = GObject.registerClass(
  * before the first, the right one is the trailing empty workspace. Icons,
  * menus and labels are the shell's own dash pieces.
  *
+ * Dragging an app icon reorders the icons, or, dropped on a workspace,
+ * sends the app's windows there.
+ *
  * The dock only places itself; DockFeature slides it (`translation_y`).
  */
 export class Dock {
@@ -119,6 +123,10 @@ export class Dock {
     #destroyed = false;
     #openMenus = 0;
     #affectsStruts = true;
+    /** @type {Shell.App[]} the order set by dragging; other apps come after */
+    #order = [];
+    /** @type {{app: Shell.App, item: Dash.DashItemContainer, monitor: object} | null} */
+    #drag = null;
     /** @type {() => void} */
     #onChange;
     /** @type {() => void} */
@@ -140,6 +148,10 @@ export class Dock {
             reactive: true,
             track_hover: true,
         });
+        this.actor._delegate = {
+            handleDragOver: (source, _actor, x) => this.#dragOver(source, x),
+            acceptDrop: source => this.#dropOnDock(source),
+        };
         this.actor.add_constraint(new BottomCentreConstraint());
         this.#menuManager = new PopupMenu.PopupMenuManager(this.actor);
         Main.layoutManager.addChrome(this.actor, {
@@ -202,9 +214,15 @@ export class Dock {
         this.#queueUpdate(false);
     }
 
-    /** @returns {boolean} the pointer is on the dock or one of its menus is open */
+    /**
+     * @returns {boolean} the pointer is on the dock, one of its menus is open
+     *   or an icon is dragged
+     */
     get held() {
-        return !this.#destroyed && (this.actor.hover || this.#openMenus > 0);
+        return (
+            !this.#destroyed &&
+            (this.actor.hover || this.#openMenus > 0 || this.#drag !== null)
+        );
     }
 
     /** @returns {boolean} an attention animation is running */
@@ -315,7 +333,7 @@ export class Dock {
 
     /**
      * @param {Meta.Workspace} workspace
-     * @returns {Shell.App[]} in the order of their first window
+     * @returns {Shell.App[]} in the dragged order, then of their first window
      */
     #appsOf(workspace) {
         const tracker = Shell.WindowTracker.get_default();
@@ -324,7 +342,11 @@ export class Dock {
             const app = tracker.get_window_app(window);
             if (app && !apps.includes(app)) apps.push(app);
         }
-        return apps;
+        const rank = app => {
+            const i = this.#order.indexOf(app);
+            return i < 0 ? this.#order.length : i;
+        };
+        return apps.sort((a, b) => rank(a) - rank(b));
     }
 
     #watchWorkspaces() {
@@ -429,6 +451,7 @@ export class Dock {
         const workspaceManager = global.workspace_manager;
         const active = workspaceManager.get_active_workspace();
         this.#active = active;
+        this.#order = this.#order.filter(app => app.state !== Shell.AppState.STOPPED);
         const tracker = Shell.WindowTracker.get_default();
         const apps = this.#appsOf(active);
         /** @type {Set<Shell.App>} */
@@ -562,12 +585,16 @@ export class Dock {
         return this.#names?.get(index) || _('Workspace %d').format(index + 1);
     }
 
-    /** Insert a workspace before the first one (unless that one is empty), and go there. */
-    #addFirstWorkspace() {
+    /**
+     * Insert a workspace before the first one, unless that one is empty.
+     *
+     * @returns {Meta.Workspace} the empty first workspace
+     */
+    #emptyFirstWorkspace() {
         const workspaceManager = global.workspace_manager;
         const first = workspaceManager.get_workspace_by_index(0);
         if (this.#windowsOf(first).length) Main.wm.insertWorkspace(0);
-        workspaceManager.get_workspace_by_index(0).activate(global.get_current_time());
+        return workspaceManager.get_workspace_by_index(0);
     }
 
     /**
@@ -584,7 +611,7 @@ export class Dock {
                 onActivate: () => {
                     item.hideLabel();
                     if (workspace) workspace.activate(global.get_current_time());
-                    else this.#addFirstWorkspace();
+                    else this.#emptyFirstWorkspace().activate(global.get_current_time());
                 },
                 onMenu: () => {
                     if (!workspace || entry.isNew || !this.#names) return;
@@ -606,6 +633,17 @@ export class Dock {
             else item.hideLabel();
         });
         actor.connect('destroy', () => entry.menu?.destroy());
+        actor._delegate = {
+            handleDragOver: source =>
+                this.#dragged(source)
+                    ? DND.DragMotionResult.MOVE_DROP
+                    : DND.DragMotionResult.CONTINUE,
+            acceptDrop: source => {
+                if (!this.#dragged(source)) return false;
+                this.#sendWindows(this.#drag.app, workspace);
+                return true;
+            },
+        };
         return entry;
     }
 
@@ -718,7 +756,122 @@ export class Dock {
         });
         icon.connect('destroy', () => setMenuOpen(false));
 
+        // The shell's own draggable would also drive the hidden overview's
+        // app grid and dash.
+        icon.getDragActor = () => app.create_icon_texture(this.#iconSize);
+        const draggable = DND.makeDraggable(icon, {timeoutThreshold: 200});
+        draggable.connect('drag-begin', () => this.#beginDrag(app, item));
+        draggable.connect('drag-end', () => this.#endDrag());
         return item;
+    }
+
+    /**
+     * @param {Shell.App} app
+     * @param {Dash.DashItemContainer} item
+     */
+    #beginDrag(app, item) {
+        if (this.#destroyed) return;
+        this.#endDrag();
+        item.hideLabel();
+        item.child.scaleAndFade();
+        // Grids light up under the pointer: hover isn't tracked during a grab.
+        const monitor = {
+            dragMotion: ({targetActor}) => {
+                for (const {grid} of this.#gridEntries)
+                    grid.actor.hover = grid.actor.contains(targetActor);
+                return DND.DragMotionResult.CONTINUE;
+            },
+        };
+        DND.addDragMonitor(monitor);
+        this.#drag = {app, item, monitor};
+        this.#onChange();
+    }
+
+    #endDrag() {
+        if (!this.#drag) return;
+        const {item, monitor} = this.#drag;
+        DND.removeDragMonitor(monitor);
+        this.#drag = null;
+        if (this.#destroyed) return;
+        // The item is gone if its last window closed during the drag.
+        if ([...this.#items.values()].includes(item)) item.child.undoScaleAndFade();
+        for (const {grid} of this.#gridEntries) grid.actor.hover = false;
+        // Puts the icons back in order after a drag that was cancelled.
+        this.#queueUpdate();
+        this.#onChange();
+    }
+
+    /** @returns {GridEntry[]} */
+    get #gridEntries() {
+        return [...this.#grids.values(), ...(this.#newFirst ? [this.#newFirst] : [])];
+    }
+
+    /**
+     * @param {object} source - the dragged object
+     * @returns {boolean} it is the icon this dock is dragging
+     */
+    #dragged(source) {
+        return !this.#destroyed && source === this.#drag?.item.child;
+    }
+
+    /** @returns {Dash.DashItemContainer[]} the app items, in their place */
+    get #shownItems() {
+        const items = new Set(this.#items.values());
+        return this.actor.get_children().filter(child => items.has(child));
+    }
+
+    /**
+     * Moves the dragged icon to where the pointer is among the others.
+     *
+     * @param {object} source
+     * @param {number} x - in the dock
+     * @returns {DND.DragMotionResult}
+     */
+    #dragOver(source, x) {
+        if (!this.#dragged(source)) return DND.DragMotionResult.CONTINUE;
+        const {item} = this.#drag;
+        const others = this.#shownItems.filter(other => other !== item);
+        const index = others.filter(
+            other => (other.allocation.x1 + other.allocation.x2) / 2 < x,
+        ).length;
+        if (index > 0) this.actor.set_child_above_sibling(item, others[index - 1]);
+        else if (others.length) this.actor.set_child_below_sibling(item, others[0]);
+        return DND.DragMotionResult.MOVE_DROP;
+    }
+
+    /**
+     * Keeps the order the icons were dragged to. Apps not shown keep their
+     * place among the others.
+     *
+     * @param {object} source
+     * @returns {boolean} accepted
+     */
+    #dropOnDock(source) {
+        if (!this.#dragged(source)) return false;
+        const appOf = new Map([...this.#items].map(([app, item]) => [item, app]));
+        const apps = this.#shownItems.map(item => appOf.get(item));
+        for (const app of apps) if (!this.#order.includes(app)) this.#order.push(app);
+        const slots = apps.map(app => this.#order.indexOf(app)).sort((a, b) => a - b);
+        slots.forEach((slot, i) => (this.#order[slot] = apps[i]));
+        return true;
+    }
+
+    /**
+     * Moves the app's windows from the active workspace.
+     *
+     * @param {Shell.App} app
+     * @param {Meta.Workspace | null} workspace - null for a new first one
+     */
+    #sendWindows(app, workspace) {
+        const active = global.workspace_manager.get_active_workspace();
+        const tracker = Shell.WindowTracker.get_default();
+        const windows = this.#windowsOf(active).filter(
+            window =>
+                tracker.get_window_app(window) === app && !window.is_on_all_workspaces(),
+        );
+        if (!windows.length) return;
+        const target = workspace ?? this.#emptyFirstWorkspace();
+        for (const window of windows) window.change_workspace(target);
     }
 
     /**
@@ -769,6 +922,7 @@ export class Dock {
         this.#destroyed = true;
         this.#onChange = this.#onResize = () => {};
         this.#cancelUpdate();
+        this.#endDrag();
         this.#flights.finish();
         this.#attention.destroy();
         this.#attentionSignals.disconnectAll();
