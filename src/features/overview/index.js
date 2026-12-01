@@ -3,19 +3,23 @@
 
 /*
  * Overview tweaks: open the overview at login, and whenever the active
- * workspace changes to one without windows.
+ * workspace changes to one without windows. Optionally hide the workspace
+ * thumbnails.
  */
 
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 
+import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {ThumbnailsBox} from 'resource:///org/gnome/shell/ui/workspaceThumbnail.js';
 
 import {Feature} from '../../core/feature.js';
 
 export default class OverviewFeature extends Feature {
     #laterId = 0;
+    #injections = new InjectionManager();
     /** The shell's own start-in-overview choice, while we override it. */
     #startInOverview = /** @type {boolean | null} */ (null);
 
@@ -29,6 +33,11 @@ export default class OverviewFeature extends Feature {
         this.signals.connect(global.workspace_manager, 'active-workspace-changed', () =>
             this.#onWorkspaceChanged(),
         );
+
+        this.onSettingsChanged(['overview-hide-thumbnails'], () =>
+            this.#syncThumbnails(),
+        );
+        this.#syncThumbnails();
         this.debug('enabled');
     }
 
@@ -39,7 +48,37 @@ export default class OverviewFeature extends Feature {
         if (this.#startInOverview !== null && !this.#startupPrepared())
             Main.layoutManager._startInOverview = this.#startInOverview;
         this.#startInOverview = null;
+        this.#injections.clear();
+        this.#updateThumbnails();
         this.debug('disabled');
+    }
+
+    /**
+     * The shell hides the thumbnails, and gives their space to the
+     * workspaces, when they should not show.
+     */
+    #syncThumbnails() {
+        this.#injections.clear();
+        if (this.settings.get_boolean('overview-hide-thumbnails')) {
+            this.#injections.overrideMethod(
+                ThumbnailsBox.prototype,
+                '_updateShouldShow',
+                () =>
+                    /** @this {any} a ThumbnailsBox */
+                    function () {
+                        if (!this._shouldShow) return;
+                        this._shouldShow = false;
+                        this.notify('should-show');
+                    },
+            );
+        }
+        this.#updateThumbnails();
+    }
+
+    /** One per monitor, made with the overview. */
+    #updateThumbnails() {
+        for (const box of findAll(Main.layoutManager.overviewGroup, ThumbnailsBox))
+            box._updateShouldShow();
     }
 
     /** @returns {boolean} whether the startup animation has picked desktop or overview */
@@ -105,4 +144,14 @@ export default class OverviewFeature extends Feature {
             .list_windows()
             .some(w => !w.skip_taskbar && !w.is_on_all_workspaces());
     }
+}
+
+/**
+ * @param {any} actor - a Clutter.Actor
+ * @param {Function} klass
+ * @returns {any[]} the instances of klass under actor
+ */
+function findAll(actor, klass) {
+    if (actor instanceof klass) return [actor];
+    return actor.get_children().flatMap(child => findAll(child, klass));
 }

@@ -38,6 +38,29 @@ export function buildOverviewPage(settings) {
     }
     page.add(group);
 
+    const layoutGroup = new Adw.PreferencesGroup({
+        title: _('Overview Layout'),
+        description: _('Turn on “Overview tweaks” in Main to use these settings.'),
+    });
+    settings.bind(
+        'overview-enabled',
+        layoutGroup,
+        'sensitive',
+        Gio.SettingsBindFlags.GET,
+    );
+    const thumbnailsRow = new Adw.SwitchRow({
+        title: _('Hide Workspace Thumbnails'),
+        subtitle: _('The row of small workspaces above the workspaces.'),
+    });
+    settings.bind(
+        'overview-hide-thumbnails',
+        thumbnailsRow,
+        'active',
+        Gio.SettingsBindFlags.DEFAULT,
+    );
+    layoutGroup.add(thumbnailsRow);
+    page.add(layoutGroup);
+
     const styleGroup = new Adw.PreferencesGroup({
         title: _('Epictetus Shell Styling'),
         description: _('Turn on “Shell styling” in Main to use these settings.'),
