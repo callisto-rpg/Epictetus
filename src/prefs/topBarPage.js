@@ -78,6 +78,15 @@ export function buildTopBarPage(settings) {
     revealGroup.add(
         switchRow(
             settings,
+            'topbar-autohide',
+            _('Autohide'),
+            _('When off, the top bar stays visible and the other settings still apply.'),
+        ),
+    );
+
+    revealGroup.add(
+        switchRow(
+            settings,
             'topbar-gesture-enabled',
             _('Touchpad swipe'),
             _('Swipe down with three fingers. Keep pulling to open a menu.'),
