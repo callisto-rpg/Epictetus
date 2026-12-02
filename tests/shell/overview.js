@@ -174,6 +174,18 @@ export async function run() {
         workspaceShare() <= 0.65,
         `workspace at most 1.3 × half (${workspaceShare()})`,
     );
+    assert(row.visible && row.opacity === 255, 'row shown in the window picker');
+    Main.overview.searchEntry.set_text('a');
+    await waitFor(() => !row.visible, 'row hidden while searching');
+    Main.overview.searchEntry.set_text('');
+    await waitFor(() => row.visible && row.opacity === 255, 'row back after search');
+    controls.dash.showAppsButton.checked = true;
+    await waitFor(() => !row.visible, 'row hidden in the app grid');
+    controls.dash.showAppsButton.checked = false;
+    await waitFor(
+        () => row.visible && row.opacity === 255,
+        'row back in the window picker',
+    );
     settings.set_boolean('overview-enabled', false);
     await Scripting.sleep(100);
     assert(!favoritesRow(), 'row gone with the feature off');
