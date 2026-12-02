@@ -170,7 +170,9 @@ features/dock/
   and `switch-applications-backward` (`Main.wm.setCustomKeybindingHandler`)
   and hands bindings without Super, or a fullscreen monitor, to
   `Main.wm._startSwitcher`. Putting a bound `_startSwitcher` back restores the
-  shell's handler.
+  shell's handler. The shell allows these bindings in `ActionMode.NORMAL`
+  only; ours is also allowed in `OVERVIEW`, where bindings without Super do
+  nothing, as before.
 
 - The dock is an `St.BoxLayout` chrome actor (`trackFullscreen: true`). A
   `Clutter.Constraint` puts its box at the bottom centre of the primary

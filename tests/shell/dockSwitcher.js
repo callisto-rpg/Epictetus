@@ -191,6 +191,31 @@ export async function run() {
     await waitFor(() => grids().length > 0, 'grids back');
     await waitFor(() => dock().translation_y > 0, 'dock hidden again');
 
+    step('in the overview, Super+Tab switches in the dock too');
+    first.activate(global.get_current_time());
+    await waitFor(() => !Main.wm._switchInProgress && apps().length === 0, 'empty first');
+    Main.overview.show();
+    await waitFor(
+        () => Main.overview.visible && !Main.overview.animationInProgress,
+        'overview',
+    );
+    key(Clutter.KEY_Super_L, true);
+    await tap(Clutter.KEY_Tab);
+    await waitFor(
+        () => apps().length === all.length && selected().length === 1,
+        'expanded, one icon selected',
+    );
+    assert(grids().length === 0, 'no workspace grids while expanded');
+    key(Clutter.KEY_Super_L, false);
+    await waitFor(() => selected().length === 0, 'selection gone');
+    await waitFor(() => !Main.overview.visible, 'overview hidden');
+    await waitFor(
+        () => global.display.focus_window === expected,
+        'the app’s most recent window focused',
+    );
+    assert(manager().get_active_workspace() === second, 'on its workspace');
+    await waitFor(() => dock().translation_y > 0, 'dock hidden again');
+
     step('Alt+Tab on switch-applications keeps the shell’s switcher');
     // As in GNOME's defaults; the test profile binds Alt+Tab to switch-windows.
     const keys = new Gio.Settings({schema_id: 'org.gnome.desktop.wm.keybindings'});
