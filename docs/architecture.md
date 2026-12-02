@@ -293,7 +293,9 @@ features/corners/
 
 ```
 features/overview/
-  index.js  OverviewFeature: start in the overview, show it on empty workspaces
+  index.js        OverviewFeature: start in the overview, show it on empty
+                  workspaces, smaller workspace
+  favoritesRow.js FavoritesRow: favourite apps under the search entry
 ```
 
 - **Login**: during startup, before the startup animation has read it,
@@ -304,6 +306,17 @@ features/overview/
   `Main.overview.show()` if the overview is hidden, the action mode is NORMAL
   and the workspace has no window other than skip-taskbar or all-workspaces
   ones.
+- **Favourites row**: `DashIcon`s (no labels) of `AppFavorites`, at the app
+  grid's icon size, rebuilt on `AppFavorites` `changed` and the grid layout's
+  `notify::icon-size`, in an `St.BoxLayout` child of the controls. The search entry
+  stays the child of `_searchEntryBin` (shell styling wraps it in glass); the
+  bin's `get_preferred_height` and `allocate` are overridden on the instance
+  so it asks for the row's height too and allocates the row below the entry.
+  Search results, app grid and workspaces move down with it.
+- **Smaller workspace**: `WorkspacesView._getFirstFitSingleWorkspaceBox` is
+  overridden so, on the primary monitor, the workspace is at most 1.3 × (half
+  the view less the spacing), so part of each neighbour shows, scaled with
+  `_overviewAdjustment` from 0 (desktop, full size) to 1 (window picker).
 
 ## Epictetus menu feature
 
@@ -343,7 +356,8 @@ features/shellStyle/
   glass.js     Glass: a panel in each WorkspaceBackground (patched _init) cloning
                the backdrop and frost, optionally in app folder tiles and the
                folder dialog, and in the dock's workspace buttons and hovered app tiles
-               (dock-follow-overview-theme, always fully frosted); GlassEffect
+               (dock-follow-overview-theme, always fully frosted), and in the overview's
+               hovered favourites (shellstyle-glass-search); GlassEffect
                shader for shape, tint, edge. Dark glass (shellstyle-dark-glass):
                the same panel shaded 70% black, untinted, on hovered search results,
                unchecked system menu buttons (QuickSettingsItem, scanned on each open)

@@ -114,3 +114,14 @@
 .epictetus-window-spread-window:hover {
     box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.6);
 }
+
+/* Overview: the favourites under the search entry, sized like the dock's. */
+#epictetus-overview-favorites {
+    padding-top: 12px;
+}
+
+#epictetus-overview-favorites .overview-tile {
+    margin: 0 2px;
+    padding: 12px 12px 24px;
+    border-radius: 16px;
+}

@@ -354,7 +354,32 @@ export async function run() {
     assert(searchGlass().length > 1, 'search glass added to open results');
     entry().set_text('');
     await hideOverview();
+
+    step('glass search: favourites under the search bar, glass while hovered');
+    const favorites = () =>
+        Main.overview._overview._controls
+            .get_children()
+            .find(c => c.name === 'epictetus-overview-favorites')
+            ?.get_children() ?? [];
+    const favoritesGlassed = () =>
+        favorites().length > 0 &&
+        favorites().every(icon => glassOf(icon)?.name === 'epictetus-glass');
+    settings.set_boolean('overview-enabled', true);
+    await waitFor(favoritesGlassed, 'glass on every favourite');
+    assert(
+        favorites().every(icon => glassOf(icon).opacity === 0),
+        'favourite glass hidden until hovered',
+    );
+    settings.set_boolean('overview-enabled', false);
+    await waitFor(() => favorites().length === 0, 'favourites gone');
+    settings.set_boolean('overview-enabled', true);
+    await waitFor(favoritesGlassed, 'a new favourites row gets glass');
     settings.set_boolean('shellstyle-glass-search', false);
+    await waitFor(
+        () => favorites().every(icon => !glassOf(icon)),
+        'favourite glass removed',
+    );
+    settings.set_boolean('overview-enabled', false);
 
     step('dock follows the overview theme: glass workspace buttons');
     const dockActor = () =>

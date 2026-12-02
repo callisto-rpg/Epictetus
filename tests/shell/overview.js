@@ -7,6 +7,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
+import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 import {WindowPreview} from 'resource:///org/gnome/shell/ui/windowPreview.js';
@@ -145,6 +146,53 @@ export async function run() {
     await waitFor(() => thumbnails().visible, 'thumbnails back with the feature off');
     settings.set_boolean('overview-enabled', true);
     await waitFor(() => !thumbnails().visible, 'thumbnails hidden with the feature on');
+    await hideOverview();
+
+    step('favourites under the search entry, part of the next workspace shown');
+    const controls = Main.overview._overview._controls;
+    const favoritesRow = () =>
+        controls.get_children().find(c => c.name === 'epictetus-overview-favorites');
+    const workspaceShare = () => {
+        const view = controls._workspacesDisplay._workspacesViews[0];
+        return view.getActiveWorkspace().allocation.get_width() / view.width;
+    };
+    await showOverview();
+    const row = favoritesRow();
+    assert(row, 'favourites row');
+    const favorites = AppFavorites.getAppFavorites().getFavorites();
+    assert(favorites.length > 0, 'favourites to show');
+    assert(row.get_n_children() === favorites.length, 'one icon per favourite');
+    const [, entryY] = Main.overview.searchEntry.get_transformed_position();
+    const [, rowY] = row.get_transformed_position();
+    assert(rowY >= entryY + Main.overview.searchEntry.height, 'row under the entry');
+    const gridIconSize = controls._appDisplay._grid.layout_manager.iconSize;
+    assert(
+        row.get_child_at_index(0).icon.iconSize === gridIconSize,
+        `icons at the app grid's size (${gridIconSize})`,
+    );
+    assert(
+        workspaceShare() <= 0.65,
+        `workspace at most 1.3 × half (${workspaceShare()})`,
+    );
+    assert(row.visible && row.opacity === 255, 'row shown in the window picker');
+    Main.overview.searchEntry.set_text('a');
+    await waitFor(() => !row.visible, 'row hidden while searching');
+    Main.overview.searchEntry.set_text('');
+    await waitFor(() => row.visible && row.opacity === 255, 'row back after search');
+    controls.dash.showAppsButton.checked = true;
+    await waitFor(() => !row.visible, 'row hidden in the app grid');
+    controls.dash.showAppsButton.checked = false;
+    await waitFor(
+        () => row.visible && row.opacity === 255,
+        'row back in the window picker',
+    );
+    settings.set_boolean('overview-enabled', false);
+    await Scripting.sleep(100);
+    assert(!favoritesRow(), 'row gone with the feature off');
+    assert(workspaceShare() > 0.65, `workspace back to size (${workspaceShare()})`);
+    settings.set_boolean('overview-enabled', true);
+    await Scripting.sleep(100);
+    assert(favoritesRow(), 'row back with the feature on');
     await hideOverview();
 
     step('window captions never show');
