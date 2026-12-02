@@ -102,7 +102,8 @@ test-unit:
 # starts with the settings in tests/shell/base.keyfile (the defaults the tests
 # assume), then those in tests/shell/<name>.keyfile next to a test, if any
 # (startup behaviour); preset.sh adds them. Fails on
-# a failed assertion or on any JS error mentioning the extension.
+# a failed assertion, on any JS error mentioning the extension, or on a second
+# child added to an St.Bin (the bin then loses track of its own child).
 test-shell: pack
 	@mkdir -p build
 	@for t in tests/shell/*.js; do \
@@ -112,8 +113,9 @@ test-shell: pack
 	  [ -f $$preset ] || preset=tests/shell/base.keyfile; \
 	  dbus-run-session -- gnome-shell-test-tool --headless --extension $(ZIP) \
 	    "--wrap=$(CURDIR)/tests/shell/preset.sh $(CURDIR)/$$preset" $$t > $$log 2>&1; status=$$?; \
-	  grep -E 'EPICTETUS-TEST|Assertion failed|Timed out' $$log; \
-	  if grep -B2 -A8 -E 'JS ERROR|JS WARNING|Script failed' $$log | grep -i -q epictetus \
+	  grep -E 'EPICTETUS-TEST|Assertion failed|Timed out|to an StBin' $$log; \
+	  if grep -q 'to an StBin' $$log \
+	     || grep -B2 -A8 -E 'JS ERROR|JS WARNING|Script failed' $$log | grep -i -q epictetus \
 	     || grep -q -E 'Script failed' $$log \
 	     || ! grep -q 'EPICTETUS-TEST: ALL PASSED' $$log; then \
 	    echo "FAILED (exit $$status), see $$log"; exit 1; \

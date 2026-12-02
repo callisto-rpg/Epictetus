@@ -107,16 +107,32 @@ const GlassEffect = GObject.registerClass(
     },
 );
 
-/** Allocates the whole parent, padding included. */
-const FillParent = GObject.registerClass(
-    class EpictetusFillParent extends Clutter.Constraint {
+/**
+ * Allocates the whole box of the widget it sits in, padding included, from
+ * a wrapper in the widget's content box (see wrapChild).
+ */
+const FillOwner = GObject.registerClass(
+    class EpictetusFillOwner extends Clutter.Constraint {
+        /** @param {Clutter.Actor} owner */
+        constructor(owner) {
+            super();
+            this._owner = owner;
+        }
+
         /**
          * @param {Clutter.Actor} actor
          * @param {Clutter.ActorBox} box
          */
         vfunc_update_allocation(actor, box) {
-            const parent = actor.get_parent()?.allocation;
-            if (parent) box.init_rect(0, 0, parent.get_width(), parent.get_height());
+            const wrapper = actor.get_parent()?.allocation;
+            const owner = this._owner.allocation;
+            if (wrapper)
+                box.init_rect(
+                    -wrapper.x1,
+                    -wrapper.y1,
+                    owner.get_width(),
+                    owner.get_height(),
+                );
         }
     },
 );
@@ -406,6 +422,7 @@ export class Glass {
         const style = icon.style;
         const transparent = `${style ?? ''}${TRANSPARENT}`;
         const selected = () => icon.has_style_pseudo_class('selected');
+        let unwrap = () => {};
         const panel = this.#addPanel(Main.layoutManager.primaryIndex, {
             radius: (width, sx) => themeRadius(icon) * sx,
             // A search result is selected by the keyboard.
@@ -416,6 +433,7 @@ export class Glass {
                           icon.hover || icon.has_style_pseudo_class('drop') || selected(),
             restore: () => {
                 icon.style = style;
+                unwrap();
             },
             group,
             litOnly: when !== 'always',
@@ -427,15 +445,15 @@ export class Glass {
                     : undefined,
         });
         if (!panel) return;
-        icon.insert_child_below(panel.actor, null);
-        panel.actor.add_constraint(new FillParent());
+        unwrap = wrapChild(icon, panel.actor);
+        panel.actor.add_constraint(new FillOwner(icon));
         if (when !== 'always') panel.actor.opacity = 0;
         if (when !== 'hover') icon.style = transparent;
     }
 
     /**
-     * The panel is a sibling under the box, bound to its geometry. An entry
-     * does not allocate extra children, and a box would lay it out.
+     * The panel is a sibling under the box, bound to its geometry. The box
+     * is the child of a bin, so they share a wrapper (see wrapChild).
      *
      * @param {St.Widget} box - an open folder's box, a search result card or
      *   the search bar
@@ -443,14 +461,16 @@ export class Glass {
      * @param {number} [shade] - dark overlay, 0 to 1
      */
     #attachBehind(box, group, shade = 0) {
-        const parent = box.get_parent();
-        if (!parent) return;
+        const bin = box.get_parent();
+        if (!(bin instanceof St.Bin) || bin.child !== box) return;
         const style = box.style;
+        let unwrap = () => {};
         const panel = this.#addPanel(Main.layoutManager.primaryIndex, {
             radius: (width, sx) => themeRadius(box) * sx,
             lit: () => false,
             restore: () => {
                 box.style = style;
+                unwrap();
             },
             group,
             shade,
@@ -462,7 +482,7 @@ export class Glass {
             () => panel.actor.allocate(box.allocation),
             panel.actor,
         );
-        parent.insert_child_below(panel.actor, box);
+        unwrap = wrapChild(bin, panel.actor);
         box.style = `${style ?? ''}${TRANSPARENT}`;
     }
 
@@ -605,6 +625,48 @@ function textureBox(x, y, width, height) {
     const texWidth = Math.round(width) + 3;
     const texHeight = Math.round(height) + 3;
     return {left: x - (x2 - texWidth), top: y - (y2 - texHeight), texWidth, texHeight};
+}
+
+/**
+ * An St.Bin has one child: a second one takes over its child property, which
+ * turns null once that one is removed, and the shell reads it. The panel and
+ * the bin's child share a wrapper instead, in the child's place and with its
+ * expand and alignment.
+ *
+ * @param {St.Bin} bin
+ * @param {Clutter.Actor} panel
+ * @returns {() => void} puts the child back in the bin
+ */
+function wrapChild(bin, panel) {
+    const child = /** @type {Clutter.Actor} */ (bin.child);
+    const wrapper = new Clutter.Actor({
+        name: 'epictetus-glass-wrapper',
+        layout_manager: new Clutter.BinLayout(),
+        x_expand: child.x_expand,
+        y_expand: child.y_expand,
+        x_align: child.x_align,
+        y_align: child.y_align,
+    });
+    // Moving the search entry would drop its key focus.
+    const move = (/** @type {() => void} */ reparent) => {
+        const focus = global.stage.key_focus;
+        const focused = focus && child.contains(focus);
+        reparent();
+        if (focused) focus.grab_key_focus();
+    };
+    move(() => {
+        bin.child = wrapper;
+        wrapper.add_child(panel);
+        wrapper.add_child(child);
+    });
+    return () => {
+        if (bin.child !== wrapper) return;
+        move(() => {
+            wrapper.remove_child(child);
+            bin.child = child;
+        });
+        wrapper.destroy();
+    };
 }
 
 /**
