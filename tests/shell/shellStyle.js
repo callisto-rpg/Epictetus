@@ -259,9 +259,26 @@ export async function run() {
     );
     assert(icons.length > 0, 'app results');
     for (const icon of icons) {
-        assert(icon.get_first_child()?.name === 'epictetus-glass', 'app result glass');
+        const panel = icon.get_first_child();
+        assert(panel?.name === 'epictetus-glass', 'app result glass');
         assert(icon.style.includes('transparent'), 'app result background off');
+        const lit =
+            icon.has_style_pseudo_class('focus') ||
+            icon.has_style_pseudo_class('selected');
+        assert(
+            panel.opacity === (lit ? 255 : 0),
+            'app result glass only when focused or selected',
+        );
     }
+    // Not the default result, which is selected while the entry has the focus.
+    const shown = icons.filter(icon => icon.mapped)[1];
+    shown.grab_key_focus();
+    await Scripting.sleep(100);
+    assert(shown.get_first_child().opacity === 255, 'focused app result glass');
+    await screenshot('search-focus');
+    entry().grab_key_focus();
+    await Scripting.sleep(100);
+    assert(shown.get_first_child().opacity === 0, 'unfocused app result no glass');
     for (const item of findAll(overviewGroup(), ListSearchResult)) {
         const panel = item.get_first_child();
         assert(panel.name === 'epictetus-glass', 'list result glass');
