@@ -70,6 +70,24 @@ function findAll(actor, klass) {
 }
 
 const overviewGroup = () => Main.layoutManager.overviewGroup;
+const WRAPPER = 'epictetus-glass-wrapper';
+
+/**
+ * @param {any} panel
+ * @returns {any} the actor it is on: a wrapper holds it in a bin's place
+ */
+function host(panel) {
+    const parent = panel.get_parent();
+    return parent?.name === WRAPPER ? parent.get_parent() : parent;
+}
+
+/**
+ * @param {any} bin - a tile or another St.Bin
+ * @returns {any} its glass panel, if any
+ */
+function glassOf(bin) {
+    return bin.child?.name === WRAPPER ? bin.child.get_first_child() : null;
+}
 const backdrop = () => findNamed(overviewGroup(), 'epictetus-overview-backdrop');
 const panels = () => findNamed(overviewGroup(), 'epictetus-glass');
 const stateValue = () => Main.overview._overview._controls._stateAdjustment.value;
@@ -112,7 +130,7 @@ async function checkOverview(expectGlass) {
     if (expectGlass) {
         assert(panels().length > 0, 'glass panels in the overview');
         for (const panel of panels()) {
-            const background = panel.get_parent().get_parent();
+            const background = host(panel).get_parent();
             if (!background._bgManager) continue; // an app folder
             assert(!background._backgroundGroup.visible, 'workspace wallpaper hidden');
             assert(panel.get_n_children() === 2, 'backdrop and frost clones');
@@ -170,8 +188,8 @@ export async function run() {
     const folderGlass = () =>
         panels().filter(
             p =>
-                p.get_parent() instanceof FolderIcon ||
-                p.get_parent()?.get_parent() instanceof AppFolderDialog,
+                host(p) instanceof FolderIcon ||
+                host(p)?.get_parent() instanceof AppFolderDialog,
         );
     const folders = () => findAll(overviewGroup(), FolderIcon).filter(f => f.visible);
     await showOverview();
@@ -185,14 +203,15 @@ export async function run() {
     settings.set_boolean('shellstyle-glass-app-folders', true);
     await Scripting.sleep(200);
     for (const folder of folders()) {
-        assert(folder.get_first_child().name === 'epictetus-glass', 'tile glass');
+        assert(glassOf(folder)?.name === 'epictetus-glass', 'tile glass');
         assert(folder.style.includes('transparent'), 'tile background off');
     }
     await screenshot('folders-grid');
     folders()[0].open();
     await Scripting.sleep(800);
     const dialog = folders()[0]._dialog;
-    assert(dialog.child.get_first_child().name === 'epictetus-glass', 'dialog glass');
+    assert(glassOf(dialog.child)?.name === 'epictetus-glass', 'dialog glass');
+    assert(dialog.child.child.get_last_child() === dialog._viewBox, 'dialog box wrapped');
     await screenshot('folders-dialog');
     dialog.popdown();
     await Scripting.sleep(800);
@@ -203,6 +222,11 @@ export async function run() {
         folders().every(f => !f.style?.includes('transparent')),
         'tile background back',
     );
+    assert(
+        folders().every(f => f.child === f.icon),
+        'tile has its own child back',
+    );
+    assert(dialog.child.child === dialog._viewBox, 'dialog has its own box back');
     assert(!dialog._viewBox.style?.includes('transparent'), 'dialog background back');
     settings.set_boolean('shellstyle-glass-app-folders', true);
     await Scripting.sleep(200);
@@ -219,11 +243,8 @@ export async function run() {
         findNamed(overviewGroup(), 'epictetus-glass').filter(
             p =>
                 p.get_next_sibling() === entry() ||
-                p.get_parent() instanceof ListSearchResult ||
-                p
-                    .get_parent()
-                    ?.get_parent()
-                    ?.has_style_class_name?.('grid-search-results') ||
+                host(p) instanceof ListSearchResult ||
+                host(p)?.get_parent()?.has_style_class_name?.('grid-search-results') ||
                 p.get_next_sibling()?.has_style_class_name?.('search-section-content'),
         );
     await showOverview();
@@ -259,7 +280,7 @@ export async function run() {
     );
     assert(icons.length > 0, 'app results');
     for (const icon of icons) {
-        const panel = icon.get_first_child();
+        const panel = glassOf(icon);
         assert(panel?.name === 'epictetus-glass', 'app result glass');
         assert(icon.style.includes('transparent'), 'app result background off');
         const lit =
@@ -274,13 +295,13 @@ export async function run() {
     const shown = icons.filter(icon => icon.mapped)[1];
     shown.grab_key_focus();
     await Scripting.sleep(100);
-    assert(shown.get_first_child().opacity === 255, 'focused app result glass');
+    assert(glassOf(shown).opacity === 255, 'focused app result glass');
     await screenshot('search-focus');
     entry().grab_key_focus();
     await Scripting.sleep(100);
-    assert(shown.get_first_child().opacity === 0, 'unfocused app result no glass');
+    assert(glassOf(shown).opacity === 0, 'unfocused app result no glass');
     for (const item of findAll(overviewGroup(), ListSearchResult)) {
-        const panel = item.get_first_child();
+        const panel = glassOf(item);
         assert(panel.name === 'epictetus-glass', 'list result glass');
         assert(
             panel.opacity === 0 || item.hover || item.has_style_pseudo_class('selected'),
@@ -292,8 +313,14 @@ export async function run() {
     await Scripting.sleep(200);
     assert(searchGlass().length === 0, 'search glass removed');
     assert(!entry().style?.includes('transparent'), 'search bar background back');
+    assert(entry().get_parent().child === entry(), 'search bar back in its bin');
+    assert(entry().contains(global.stage.key_focus), 'search bar keeps the key focus');
     settings.set_boolean('shellstyle-glass-search', true);
     await Scripting.sleep(200);
+    assert(
+        entry().contains(global.stage.key_focus),
+        'wrapped search bar keeps the focus',
+    );
     assert(searchGlass().length > 1, 'search glass added to open results');
     entry().set_text('');
     await hideOverview();
@@ -308,11 +335,11 @@ export async function run() {
             .filter(b => b?.has_style_class_name?.('epictetus-dock-workspace'));
     const dockGlass = () =>
         (dockActor() ? findNamed(dockActor(), 'epictetus-glass') : []).filter(p =>
-            p.get_parent().has_style_class_name('epictetus-dock-workspace'),
+            host(p).has_style_class_name('epictetus-dock-workspace'),
         );
     const tileGlass = () =>
         (dockActor() ? findNamed(dockActor(), 'epictetus-glass') : []).filter(p =>
-            p.get_parent().has_style_class_name('overview-tile'),
+            host(p).has_style_class_name('overview-tile'),
         );
     settings.set_boolean('dock-enabled', true);
     await waitFor(() => dockButtons().length > 0, 'dock workspace buttons');
