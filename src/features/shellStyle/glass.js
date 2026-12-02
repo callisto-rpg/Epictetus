@@ -18,7 +18,9 @@
  * dock following the overview, so do the dock's workspace buttons, fully
  * frosted outside the overview too, and its app tiles while hovered. With
  * search on, so do the search bar, darkened, the search result cards, the
- * focused or selected app result and the hovered list results.
+ * focused or selected app result and the hovered list results. With menus
+ * on, every shell menu (top bar menus, the calendar, quick settings, and any
+ * other PopupMenu) gets one behind its content, from its first opening.
  */
 
 import Clutter from 'gi://Clutter';
@@ -28,6 +30,7 @@ import St from 'gi://St';
 import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {AppFolderDialog, FolderIcon} from 'resource:///org/gnome/shell/ui/appDisplay.js';
+import {PopupMenu} from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {
     GridSearchResults,
     ListSearchResult,
@@ -58,6 +61,8 @@ const HOVER_TINT = 0.08;
 const SEARCH_SHADE = 0.35;
 
 const TRANSPARENT = 'background-color: transparent;';
+/** The glass draws its own edge in place of the menu's border. */
+const MENU_STYLE = `${TRANSPARENT} border-color: transparent;`;
 
 const SHADER = `
 uniform sampler2D tex;
@@ -217,7 +222,8 @@ const SameBox = GObject.registerClass(
  *   corner radius on screen, from the panel's width and horizontal scale
  * @property {() => boolean} lit - hovered, selected or a drop target
  * @property {() => void} restore - give the owner its own background back
- * @property {'workspace' | 'folder' | 'dock' | 'search'} group - what it is on
+ * @property {'workspace' | 'folder' | 'dock' | 'search' | 'menu'} group - what it is on
+ * @property {() => boolean} [open] - a menu's panel is followed while open
  * @property {number} [shade] - dark overlay, 0 to 1
  * @property {boolean} [litOnly] - shown only while lit
  * @property {((lit: boolean) => void) | undefined} [onLit] - swaps the
@@ -229,6 +235,7 @@ export class Glass {
     #injections = new InjectionManager();
     #folderInjections = new InjectionManager();
     #searchInjections = new InjectionManager();
+    #menuInjections = new InjectionManager();
     #signals = new SignalTracker();
     #dockSignals = new SignalTracker();
     /** @type {Set<Panel>} */
@@ -247,8 +254,9 @@ export class Glass {
      * @param {boolean} params.folders - also the app grid's folders
      * @param {boolean} params.search - also the search bar and results
      * @param {boolean} params.dock - also the dock's workspace buttons
+     * @param {boolean} params.menus - also the shell's menus
      */
-    constructor(backdrop, {dark, tinted, folders, search, dock}) {
+    constructor(backdrop, {dark, tinted, folders, search, dock, menus}) {
         this.#backdrop = backdrop;
         this.#tint = dark ? TINT.dark : TINT.light;
         this.#tinted = tinted;
@@ -275,6 +283,7 @@ export class Glass {
         this.setFolders(folders);
         this.setSearch(search);
         this.setDock(dock);
+        this.setMenus(menus);
 
         this.#signals.connect(Main.overview, 'showing', () => this.#syncFrames());
         this.#signals.connect(Main.overview, 'hidden', () => this.#syncFrames());
@@ -425,6 +434,50 @@ export class Glass {
         for (const actor of Main.layoutManager.uiGroup.get_children()) watch(actor);
     }
 
+    /**
+     * Menus are made all over the shell and by other extensions, many before
+     * this one: each gets its panel on its first opening.
+     *
+     * @param {boolean} menus
+     */
+    setMenus(menus) {
+        this.#menuInjections.clear();
+        this.#removePanels('menu');
+        if (!menus) return;
+
+        const glass = this;
+        /** @type {WeakSet<object>} */
+        const attached = new WeakSet();
+        this.#menuInjections.overrideMethod(
+            PopupMenu.prototype,
+            'open',
+            open =>
+                /**
+                 * @this {any} the menu
+                 * @param {...any} args
+                 */
+                function (...args) {
+                    if (!attached.has(this)) {
+                        attached.add(this);
+                        glass.#attachMenu(this);
+                    }
+                    open.call(this, ...args);
+                },
+        );
+    }
+
+    /** @param {any} menu - a PopupMenu */
+    #attachMenu(menu) {
+        const monitor = Main.layoutManager.findIndexForActor(menu.sourceActor);
+        const panel = this.#attachBehind(menu.box, 'menu', 0, {
+            monitorIndex: monitor < 0 ? Main.layoutManager.primaryIndex : monitor,
+            style: MENU_STYLE,
+            open: () => menu.isOpen,
+        });
+        if (!panel) return;
+        menu.connectObject('open-state-changed', () => this.#syncFrames(), panel.actor);
+    }
+
     /** @param {Panel['group']} group */
     #removePanels(group) {
         for (const panel of [...this.#panels]) {
@@ -506,13 +559,18 @@ export class Glass {
      *   the search bar
      * @param {Panel['group']} group
      * @param {number} [shade] - dark overlay, 0 to 1
+     * @param {object} [options]
+     * @param {number} [options.monitorIndex] - whose backdrop; the primary's
+     * @param {string} [options.style] - replaces the box's theme background
+     * @param {Panel['open']} [options.open]
+     * @returns {Panel | null}
      */
-    #attachBehind(box, group, shade = 0) {
+    #attachBehind(box, group, shade = 0, {monitorIndex, style: glassStyle, open} = {}) {
         const bin = box.get_parent();
-        if (!(bin instanceof St.Bin) || bin.child !== box) return;
+        if (!(bin instanceof St.Bin) || bin.child !== box) return null;
         const style = box.style;
         let unwrap = () => {};
-        const panel = this.#addPanel(Main.layoutManager.primaryIndex, {
+        const panel = this.#addPanel(monitorIndex ?? Main.layoutManager.primaryIndex, {
             radius: (width, sx) => themeRadius(box) * sx,
             lit: () => false,
             restore: () => {
@@ -521,8 +579,9 @@ export class Glass {
             },
             group,
             shade,
+            open,
         });
-        if (!panel) return;
+        if (!panel) return null;
         panel.actor.add_constraint(new SameBox(box));
         box.connectObject(
             'notify::allocation',
@@ -530,12 +589,13 @@ export class Glass {
             panel.actor,
         );
         unwrap = wrapChild(bin, panel.actor);
-        box.style = `${style ?? ''}${TRANSPARENT}`;
+        box.style = `${style ?? ''}${glassStyle ?? TRANSPARENT}`;
+        return panel;
     }
 
     /**
      * @param {number} monitorIndex
-     * @param {Pick<Panel, 'radius' | 'lit' | 'restore' | 'group' | 'litOnly' | 'onLit' | 'shade'>} owner
+     * @param {Pick<Panel, 'radius' | 'lit' | 'restore' | 'group' | 'litOnly' | 'onLit' | 'shade' | 'open'>} owner
      * @returns {Panel | null} not yet in the stage
      */
     #addPanel(monitorIndex, owner) {
@@ -580,13 +640,14 @@ export class Glass {
     }
 
     /**
-     * Follow the frames while the overview is shown, or while the dock has
-     * glass: it slides and its items grow. A still desktop draws no frames.
+     * Follow the frames while the overview is shown, while the dock has
+     * glass (it slides and its items grow) or while a glass menu is open.
+     * A still desktop draws no frames.
      */
     #syncFrames() {
         const track =
             Main.overview.visible ||
-            [...this.#panels].some(panel => panel.group === 'dock');
+            [...this.#panels].some(panel => panel.group === 'dock' || panel.open?.());
         if (track && !this.#frameId) {
             this.#frameId = this.#signals.connect(global.stage, 'prepare-frame', () => {
                 for (const panel of this.#panels) this.#update(panel);
@@ -610,8 +671,11 @@ export class Glass {
         const sx = box.get_width() / width,
             sy = box.get_height() / height;
         // Glass follows the overview, also in the app grid where the shell
-        // shows its workspaces square and flat. The dock is always glass.
-        const progress = panel.group === 'dock' ? 1 : Math.min(this.#overview.value, 1);
+        // shows its workspaces square and flat. The dock and menus are always glass.
+        const progress =
+            panel.group === 'dock' || panel.group === 'menu'
+                ? 1
+                : Math.min(this.#overview.value, 1);
         const radius = panel.radius(width, sx, progress);
         const lit = panel.lit();
 
@@ -647,6 +711,7 @@ export class Glass {
         this.#injections.clear();
         this.#folderInjections.clear();
         this.#searchInjections.clear();
+        this.#menuInjections.clear();
         for (const {actor, restore} of [...this.#panels]) {
             actor.destroy();
             restore();
