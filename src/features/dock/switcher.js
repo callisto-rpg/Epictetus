@@ -208,8 +208,12 @@ export class DockSwitcher {
         if (!activate || !app) return;
         // The most recent window, the active workspace's first.
         const [window] = app.get_windows();
-        if (window) Main.activateWindow(window);
-        else app.activate();
+        if (window) {
+            Main.activateWindow(window);
+        } else {
+            app.activate();
+            Main.overview.hide();
+        }
     }
 
     /** Before the dock is destroyed. */

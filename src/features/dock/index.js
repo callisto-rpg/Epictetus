@@ -204,8 +204,8 @@ export default class DockFeature extends Feature {
     }
 
     /**
-     * The shell's handler is a bound _startSwitcher: putting one back
-     * restores it.
+     * The shell's handler is a bound _startSwitcher, allowed in NORMAL only:
+     * putting one back restores it. Ours is also allowed in the overview.
      *
      * @param {boolean} on
      */
@@ -216,7 +216,9 @@ export default class DockFeature extends Feature {
         for (const name of SWITCH_BINDINGS) {
             Main.wm.setCustomKeybindingHandler(
                 name,
-                Shell.ActionMode.NORMAL,
+                on
+                    ? Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW
+                    : Shell.ActionMode.NORMAL,
                 on
                     ? (display, window, event, binding) =>
                           this._onSwitchBinding(display, window, event, binding)
@@ -232,14 +234,16 @@ export default class DockFeature extends Feature {
      * @param {any} binding - a Meta.KeyBinding
      */
     _onSwitchBinding(display, window, event, binding) {
-        // A fullscreen monitor hides the dock.
+        // A fullscreen monitor hides the dock, but not in the overview.
         if (
             !(binding.get_mask() & SUPER_MASK) ||
             this._switcher ||
             !this._dock ||
-            Main.layoutManager.primaryMonitor?.inFullscreen
+            (!this._inOverview && Main.layoutManager.primaryMonitor?.inFullscreen)
         ) {
-            Main.wm._startSwitcher(display, window, event, binding);
+            // The shell has no switcher in the overview.
+            if (!this._inOverview)
+                Main.wm._startSwitcher(display, window, event, binding);
             return;
         }
         this.debug('switch apps in the dock');
