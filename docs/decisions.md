@@ -400,8 +400,8 @@ Design choices:
 - **Its own feature** (`panelMenu`, `panelmenu-*` keys) with a switch in Main,
   **on by default** as the buttons were asked to be. It works with or without
   the top bar tweaks.
-- **The logo file is `icons/EpictetusLogo.png`**: the request said
-  "EpictatusLogo.png", read as a typo.
+- **The logo file is `icons/EpictetusLogo.svg`**: a white laurel wreath
+  (it replaced the first `EpictetusLogo.png`).
 - **Activities is left alone**: GNOME's workspace indicator stays after
   Places. Logo Menu hides it; that was not asked.
 - **License**: Logo Menu is GPL-2.0 with no "or later", which can't be mixed

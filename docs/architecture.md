@@ -305,7 +305,7 @@ features/panelMenu/
                       (hides Quick Settings' toggle)
   placesMenu.js       bookmarks + MountMenuItems
   selection.js        SelectionWindow: force quit pick (MIT, from Logo Menu)
-icons/EpictetusLogo.png  default logo
+icons/EpictetusLogo.svg  default logo
 ```
 
 - Buttons are `PanelMenu.Button`s added with `Main.panel.addToStatusArea`
