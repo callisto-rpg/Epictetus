@@ -12,7 +12,7 @@ import {SignalTracker} from '../../core/signalTracker.js';
 const FADE_TIME = 150;
 /** Space around and between the windows, in pixels. */
 const GAP = 16;
-/** The row of previews is at most this share of the monitor's width. */
+/** Each preview is at most this share of the monitor's width. */
 const MAX_WIDTH = 0.25;
 const BRIGHTNESS = 0.5;
 
@@ -26,14 +26,18 @@ export class WindowSpread {
     /** @type {object | null} */
     #grab = null;
     #closed = false;
+    /** @type {() => void} */
+    #onClose;
 
     /**
      * @param {import('gi://Meta').default.Window[]} windows
      * @param {object} params
      * @param {number} params.bottom - stage y the row stays above (the dock's top)
      * @param {number} params.blurRadius - blur of the desktop behind
+     * @param {() => void} params.onClose
      */
-    constructor(windows, {bottom, blurRadius}) {
+    constructor(windows, {bottom, blurRadius, onClose}) {
+        this.#onClose = onClose;
         const monitor = Main.layoutManager.primaryMonitor;
         this.actor = new St.Widget({
             style_class: 'epictetus-window-spread',
@@ -53,13 +57,17 @@ export class WindowSpread {
         );
         Main.layoutManager.addTopChrome(this.actor);
 
-        // One height for all, so the row is even; then shrink it to fit the width.
+        // One height for all, so the row is even: no preview wider than
+        // MAX_WIDTH, and the row within the monitor and above the dock.
         const frames = windows.map(w => w.get_frame_rect());
-        const rowWidth = monitor.width * MAX_WIDTH;
         const ratios = frames.map(f => f.width / f.height);
+        const space = Math.min(bottom - monitor.y, monitor.height) - 2 * GAP;
         const height = Math.min(
-            (rowWidth - GAP * (windows.length - 1)) / ratios.reduce((a, b) => a + b, 0),
+            (monitor.width * MAX_WIDTH) / Math.max(...ratios),
+            (monitor.width - GAP * (windows.length + 1)) /
+                ratios.reduce((a, b) => a + b, 0),
             Math.max(...frames.map(f => f.height)),
+            space,
         );
         const totalWidth =
             ratios.reduce((sum, r) => sum + r * height, 0) + GAP * (windows.length - 1);
@@ -126,5 +134,6 @@ export class WindowSpread {
         this.#grab = null;
         Main.layoutManager.removeChrome(this.actor);
         this.actor.destroy();
+        this.#onClose();
     }
 }

@@ -29,6 +29,8 @@ const ICON_SIZE = 48;
 /** stylesheet.css: the dock's min-height and the separators' height, at the default size. */
 const DOCK_HEIGHT = 66;
 const SEPARATOR_HEIGHT = 40;
+/** Opacity of the dock's other items while an app's windows are spread. */
+const SPREAD_DIM_OPACITY = 128;
 
 /**
  * @typedef {object} GridEntry
@@ -232,13 +234,16 @@ export class Dock {
     }
 
     /**
-     * @returns {boolean} the pointer is on the dock, one of its menus is open
-     *   or an icon is dragged
+     * @returns {boolean} the pointer is on the dock, one of its menus is open,
+     *   an icon is dragged or an app's windows are spread
      */
     get held() {
         return (
             !this.#destroyed &&
-            (this.actor.hover || this.#openMenus > 0 || this.#drag !== null)
+            (this.actor.hover ||
+                this.#openMenus > 0 ||
+                this.#drag !== null ||
+                this.#spread !== null)
         );
     }
 
@@ -997,11 +1002,30 @@ export class Dock {
         this.#spread?.close();
         // The dock is shown, as it was clicked: its resting top, without the slide.
         const top = this.actor.get_transformed_position()[1] - this.actor.translation_y;
-        this.#spread = new WindowSpread(windows, {
+        const spread = new WindowSpread(windows, {
             bottom: top,
             blurRadius: this.#spreadBlurRadius,
+            onClose: () => {
+                if (this.#spread !== spread) return;
+                this.#spread = null;
+                this.#dimOthers(null);
+                this.#onChange();
+            },
         });
+        this.#spread = spread;
+        // Above the spread, with the other apps faded.
+        this.actor.get_parent()?.set_child_above_sibling(this.actor, spread.actor);
+        this.#dimOthers(app);
+        this.#onChange();
         return true;
+    }
+
+    /** @param {Shell.App | null} app - the one left opaque; null restores all */
+    #dimOthers(app) {
+        for (const child of this.actor.get_children()) {
+            const dimmed = app !== null && child !== this.#items.get(app);
+            child.opacity = dimmed ? SPREAD_DIM_OPACITY : 255;
+        }
     }
 
     /**
@@ -1074,8 +1098,9 @@ export class Dock {
         this.#cancelUpdate();
         this.#endDrag();
         this.#flights.finish();
-        this.#spread?.close();
+        const spread = this.#spread;
         this.#spread = null;
+        spread?.close();
         this.#lastClick = null;
         this.#attention.destroy();
         this.#peek.destroy();

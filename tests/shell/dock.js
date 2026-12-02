@@ -474,21 +474,31 @@ export async function run() {
     const rowLeft = Math.min(...previews.map(r => r.get_x()));
     const rowRight = Math.max(...previews.map(r => r.get_x() + r.get_width()));
     assert(
-        rowRight - rowLeft <= primary().width * 0.25 + 1,
-        'previews within 25% of the width',
+        previews.every(r => r.get_width() <= primary().width * 0.25 + 1),
+        'each preview within 25% of the width',
     );
+    assert(rowRight - rowLeft <= primary().width, 'previews within the screen');
     assert(
         Math.abs(rowLeft + rowRight - 2 * primary().x - primary().width) < 2,
         'previews centred',
     );
     assert(
         new Set(previews.map(r => Math.round(r.get_y()))).size === 1,
-        'previews on one previews',
+        'previews on one row',
     );
     assert(
         Math.max(...previews.map(r => r.get_y() + r.get_height())) <=
             dock().get_transformed_position()[1],
         'previews above the dock',
+    );
+    const ui = Main.layoutManager.uiGroup.get_children();
+    assert(ui.indexOf(dock()) > ui.indexOf(spread()), 'dock above the spread');
+    assert(dock().translation_y === 0, 'dock shown');
+    assert(
+        dock()
+            .get_children()
+            .every(c => c.opacity === (c === multi ? 255 : 128)),
+        'other dock items at half opacity',
     );
     const target = clones[0].get_child().get_first_child().source.meta_window;
     const [cx, cy] = clones[0].get_transformed_position();
@@ -497,6 +507,12 @@ export async function run() {
     pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
     pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
     await waitFor(() => !spread() && target.has_focus(), 'clicked window focused');
+    assert(
+        dock()
+            .get_children()
+            .every(c => c.opacity === 255),
+        'dock items opaque again',
+    );
 
     step('double-click: a click on the background closes the spread');
     await doubleClick(multi);
