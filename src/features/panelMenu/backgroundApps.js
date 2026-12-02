@@ -116,15 +116,33 @@ export class BackgroundAppsSection extends PopupMenu.PopupMenuSection {
  */
 export class QuickSettingsBackgroundApps {
     #injections = new InjectionManager();
+    #signals = new SignalTracker();
     #hidden = false;
     /** @type {import('resource:///org/gnome/shell/ui/quickSettings.js').QuickToggle | null} */
-    #toggle =
-        Main.panel.statusArea.quickSettings?._backgroundApps?.quickSettingsItems?.[0];
+    #toggle = null;
 
     hide() {
-        const toggle = this.#toggle;
-        if (!toggle || this.#hidden) return;
+        if (this.#hidden) return;
         this.#hidden = true;
+        this.#apply();
+    }
+
+    #apply() {
+        const quickSettings = Main.panel.statusArea.quickSettings;
+        const toggle = quickSettings?._backgroundApps?.quickSettingsItems?.[0];
+        if (!toggle) {
+            // Quick Settings makes its indicators after extensions may be
+            // enabled, the toggle just before adding the first of them.
+            const indicators = quickSettings?._indicators;
+            if (indicators) {
+                const id = this.#signals.connect(indicators, 'child-added', () => {
+                    this.#signals.disconnect(id);
+                    this.#apply();
+                });
+            }
+            return;
+        }
+        this.#toggle = toggle;
         this.#injections.overrideMethod(toggle, '_syncVisibility', () => () => {
             toggle.visible = false;
         });
@@ -134,7 +152,9 @@ export class QuickSettingsBackgroundApps {
     restore() {
         if (!this.#hidden) return;
         this.#hidden = false;
+        this.#signals.disconnectAll();
         this.#injections.clear();
         this.#toggle?._syncVisibility();
+        this.#toggle = null;
     }
 }
