@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 callisto-rpg
 
 /** How much of a peeking icon shows above the bottom edge. */
-const PEEK_FRACTION = 0.3;
+const PEEK_FRACTION = 0.4;
 
 /**
  * Keeps the top of some icons above the bottom edge while the dock slides
