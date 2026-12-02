@@ -113,8 +113,9 @@ test-shell: pack
 	  [ -f $$preset ] || preset=tests/shell/base.keyfile; \
 	  dbus-run-session -- gnome-shell-test-tool --headless --extension $(ZIP) \
 	    "--wrap=$(CURDIR)/tests/shell/preset.sh $(CURDIR)/$$preset" $$t > $$log 2>&1; status=$$?; \
-	  grep -E 'EPICTETUS-TEST|Assertion failed|Timed out|to an StBin' $$log; \
+	  grep -E 'EPICTETUS-TEST|Assertion failed|Timed out|to an StBin|Gjs-CRITICAL' $$log; \
 	  if grep -q 'to an StBin' $$log \
+	     || grep -q 'Gjs-CRITICAL' $$log \
 	     || grep -B2 -A8 -E 'JS ERROR|JS WARNING|Script failed' $$log | grep -i -q epictetus \
 	     || grep -q -E 'Script failed' $$log \
 	     || ! grep -q 'EPICTETUS-TEST: ALL PASSED' $$log; then \
