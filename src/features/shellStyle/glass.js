@@ -17,8 +17,8 @@
  * dialog get the same panel in place of their theme background. With the
  * dock following the overview, so do the dock's workspace buttons, fully
  * frosted outside the overview too, and its app tiles while hovered. With
- * search on, so do the search bar, darkened, the search result cards, the app
- * results and the hovered list results.
+ * search on, so do the search bar, darkened, the search result cards, the
+ * focused or selected app result and the hovered list results.
  */
 
 import Clutter from 'gi://Clutter';
@@ -161,8 +161,9 @@ const SameBox = GObject.registerClass(
  * @property {() => void} restore - give the owner its own background back
  * @property {'workspace' | 'folder' | 'dock' | 'search'} group - what it is on
  * @property {number} [shade] - dark overlay, 0 to 1
- * @property {((lit: boolean) => void) | undefined} [onLit] - shown only while
- *   lit: swaps the owner's theme background for the panel
+ * @property {boolean} [litOnly] - shown only while lit
+ * @property {((lit: boolean) => void) | undefined} [onLit] - swaps the
+ *   owner's theme background for the panel while lit
  * @property {string} state - last applied geometry, to skip unchanged frames
  */
 
@@ -275,9 +276,10 @@ export class Glass {
         const attachCard = (/** @type {any} */ results) =>
             glass.#attachBehind(results._container, 'search');
         const attachItem = (/** @type {any} */ item) =>
-            glass.#attachTile(item, 'search', true);
+            glass.#attachTile(item, 'search', 'hover');
         // App results are AppIcons, made by the app provider, not GridSearchResults.
-        const attachIcon = (/** @type {any} */ icon) => glass.#attachTile(icon, 'search');
+        const attachIcon = (/** @type {any} */ icon) =>
+            glass.#attachTile(icon, 'search', 'selected');
         for (const [klass, attach] of [
             [ListSearchResults, attachCard],
             [ListSearchResult, attachItem],
@@ -342,7 +344,7 @@ export class Glass {
             if (button?.has_style_class_name?.('epictetus-dock-workspace'))
                 this.#attachTile(button, 'dock');
             else if (button?.has_style_class_name?.('overview-tile'))
-                this.#attachTile(button, 'dock', true);
+                this.#attachTile(button, 'dock', 'hover');
         };
         const watch = (/** @type {Clutter.Actor} */ actor) => {
             if (actor.name !== 'epictetus-dock') return;
@@ -396,34 +398,39 @@ export class Glass {
      *
      * @param {any} icon - a FolderIcon, a dock button or a search result
      * @param {Panel['group']} group
-     * @param {boolean} [hoverOnly] - glass only while hovered, the theme's
-     *   other states stay
+     * @param {'always' | 'hover' | 'selected'} [when] - glass always; only
+     *   while hovered, the theme's other states stay; or only while focused
+     *   or selected by the keyboard, with no theme background at all
      */
-    #attachTile(icon, group, hoverOnly = false) {
+    #attachTile(icon, group, when = 'always') {
         const style = icon.style;
         const transparent = `${style ?? ''}${TRANSPARENT}`;
+        const selected = () => icon.has_style_pseudo_class('selected');
         const panel = this.#addPanel(Main.layoutManager.primaryIndex, {
             radius: (width, sx) => themeRadius(icon) * sx,
             // A search result is selected by the keyboard.
-            lit: () =>
-                icon.hover ||
-                icon.has_style_pseudo_class('drop') ||
-                icon.has_style_pseudo_class('selected'),
+            lit:
+                when === 'selected'
+                    ? () => icon.has_style_pseudo_class('focus') || selected()
+                    : () =>
+                          icon.hover || icon.has_style_pseudo_class('drop') || selected(),
             restore: () => {
                 icon.style = style;
             },
             group,
-            onLit: hoverOnly
-                ? lit => {
-                      icon.style = lit ? transparent : style;
-                  }
-                : undefined,
+            litOnly: when !== 'always',
+            onLit:
+                when === 'hover'
+                    ? lit => {
+                          icon.style = lit ? transparent : style;
+                      }
+                    : undefined,
         });
         if (!panel) return;
         icon.insert_child_below(panel.actor, null);
         panel.actor.add_constraint(new FillParent());
-        if (hoverOnly) panel.actor.opacity = 0;
-        else icon.style = transparent;
+        if (when !== 'always') panel.actor.opacity = 0;
+        if (when !== 'hover') icon.style = transparent;
     }
 
     /**
@@ -461,7 +468,7 @@ export class Glass {
 
     /**
      * @param {number} monitorIndex
-     * @param {Pick<Panel, 'radius' | 'lit' | 'restore' | 'group' | 'onLit' | 'shade'>} owner
+     * @param {Pick<Panel, 'radius' | 'lit' | 'restore' | 'group' | 'litOnly' | 'onLit' | 'shade'>} owner
      * @returns {Panel | null} not yet in the stage
      */
     #addPanel(monitorIndex, owner) {
@@ -545,10 +552,8 @@ export class Glass {
         if (state === panel.state) return;
         panel.state = state;
 
-        if (panel.onLit) {
-            actor.opacity = lit ? 255 : 0;
-            panel.onLit(lit);
-        }
+        if (panel.litOnly) actor.opacity = lit ? 255 : 0;
+        panel.onLit?.(lit);
 
         for (const layer of panel.layers) {
             layer.set_scale(1 / sx, 1 / sy);
