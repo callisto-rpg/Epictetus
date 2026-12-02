@@ -20,6 +20,7 @@ import {AttentionAnimator} from './attention.js';
 import {IconFlights, stageRect} from './iconFlights.js';
 import {PeekingIcons} from './peek.js';
 import {RunningDots} from './runningDots.js';
+import {WindowSpread} from './spread.js';
 import {WorkspaceGrid} from './workspaceGrid.js';
 import {WorkspaceMenu} from './workspaceMenu.js';
 
@@ -109,6 +110,11 @@ export class Dock {
     #dots = new WeakMap();
     #clickMinimize = false;
     #peekMinimized = true;
+    #doubleClickSpread = true;
+    /** @type {{app: Shell.App, time: number, minimized: Meta.Window[]} | null} */
+    #lastClick = null;
+    /** @type {WindowSpread | null} */
+    #spread = null;
     /** @type {WeakSet<AppDisplay.AppIcon>} peeking when the pointer came onto them */
     #peekEntered = new WeakSet();
     #menuManager;
@@ -259,6 +265,8 @@ export class Dock {
      *   empty workspace
      * @param {boolean} options.clickMinimize - clicking the focused app's
      *   icon minimizes it
+     * @param {boolean} options.doubleClickSpread - double-clicking an app
+     *   with several windows spreads them
      * @param {boolean} options.peekMinimized - icons of apps with a
      *   minimized window peek out of a hidden dock
      * @param {boolean} options.tooltips - labels on hover
@@ -271,6 +279,7 @@ export class Dock {
         appGridButton,
         clickMinimize,
         peekMinimized,
+        doubleClickSpread,
         tooltips,
         names,
         size,
@@ -280,6 +289,7 @@ export class Dock {
         this.#appGridButton = appGridButton;
         this.#clickMinimize = clickMinimize;
         this.#peekMinimized = peekMinimized;
+        this.#doubleClickSpread = doubleClickSpread;
         this.#tooltips = tooltips;
         this.#names = names;
         this.#queueUpdate();
@@ -802,8 +812,12 @@ export class Dock {
         // AppIcon's vfunc_clicked calls activate().
         const activate = icon.activate.bind(icon);
         icon.activate = button => {
+            if (this.#spreadOnDoubleClick(app, button)) return;
             if (this.#unminimizeOnClick(app, icon, button)) return;
-            if (!this.#minimizeOnClick(app, button)) activate(button);
+            const minimized = this.#minimizeOnClick(app, button);
+            if (!minimized) activate(button);
+            if (this.#lastClick)
+                this.#lastClick.minimized = minimized ? this.#appWindows(app) : [];
         };
         // Hovering a peeking icon reveals the dock, so remember it peeked.
         icon.connect('notify::hover', () => {
@@ -946,6 +960,42 @@ export class Dock {
 
     /**
      * @param {Shell.App} app
+     * @returns {Meta.Window[]} its windows on the active workspace
+     */
+    #appWindows(app) {
+        const workspace = global.workspace_manager.get_active_workspace();
+        return app.get_windows().filter(w => w.located_on_workspace(workspace));
+    }
+
+    /**
+     * The first click acts as usual; the second, soon after, spreads the
+     * app's windows. A first click that minimized them is undone.
+     *
+     * @param {Shell.App} app
+     * @param {number} button
+     * @returns {boolean} whether the windows were spread
+     */
+    #spreadOnDoubleClick(app, button) {
+        const time = Date.now();
+        const last = this.#lastClick;
+        this.#lastClick = null;
+        if (!this.#doubleClickSpread || button !== Clutter.BUTTON_PRIMARY) return false;
+        if (Main.overview.visible) return false;
+        const windows = this.#appWindows(app);
+        if (windows.length < 2) return false;
+        const {double_click_time: doubleClickTime} = Clutter.Settings.get_default();
+        if (!last || last.app !== app || time - last.time > doubleClickTime) {
+            this.#lastClick = {app, time, minimized: []};
+            return false;
+        }
+        for (const window of last.minimized) window.unminimize();
+        this.#spread?.close();
+        this.#spread = new WindowSpread(windows);
+        return true;
+    }
+
+    /**
+     * @param {Shell.App} app
      * @param {AppDisplay.AppIcon} icon
      * @param {number} button
      * @returns {boolean} whether a peeking icon restored the app's windows
@@ -1014,6 +1064,9 @@ export class Dock {
         this.#cancelUpdate();
         this.#endDrag();
         this.#flights.finish();
+        this.#spread?.close();
+        this.#spread = null;
+        this.#lastClick = null;
         this.#attention.destroy();
         this.#peek.destroy();
         this.#attentionSignals.disconnectAll();

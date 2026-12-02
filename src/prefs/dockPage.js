@@ -97,6 +97,13 @@ export function buildDockPage(settings) {
             _('Clicking the icon of the focused app minimizes its windows.'),
         ),
     );
+    iconsGroup.add(
+        switchRow(
+            'dock-double-click-spread',
+            _('Double-click to overview apps with multiple windows'),
+            _('Spreads only that app’s windows. Click one to focus it.'),
+        ),
+    );
     page.add(iconsGroup);
 
     const tooltipsGroup = new Adw.PreferencesGroup({title: _('Tooltips')});

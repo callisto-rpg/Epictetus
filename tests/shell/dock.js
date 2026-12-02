@@ -436,6 +436,65 @@ export async function run() {
     await switchTo(1);
     await waitFor(() => items().length === appCount, 'apps of workspace 2');
     await Scripting.waitLeisure();
+
+    step("double-click: spreads an app's windows");
+    const multi = items().find(
+        i =>
+            i.child.app.get_windows().filter(w => w.located_on_workspace(workspace(1)))
+                .length > 1,
+    );
+    assert(multi, 'an app with several windows');
+    const spread = () =>
+        Main.layoutManager.uiGroup
+            .get_children()
+            .find(c => c.has_style_class_name?.('epictetus-window-spread'));
+    const doubleClick = async item => {
+        const [dx2, dy2] = item.get_transformed_position();
+        pointer.notify_absolute_motion(t(), dx2 + 20, dy2 + 20);
+        await Scripting.sleep(50);
+        for (let i = 0; i < 2; i++) {
+            pointer.notify_button(
+                t(),
+                Clutter.BUTTON_PRIMARY,
+                Clutter.ButtonState.PRESSED,
+            );
+            pointer.notify_button(
+                t(),
+                Clutter.BUTTON_PRIMARY,
+                Clutter.ButtonState.RELEASED,
+            );
+            await Scripting.sleep(30);
+        }
+    };
+    await doubleClick(multi);
+    await waitFor(() => spread(), 'spread shown');
+    const clones = spread().get_children();
+    assert(clones.length > 1, `one clone per window (${clones.length})`);
+    const target = clones[0].get_child().get_first_child().source.meta_window;
+    const [cx, cy] = clones[0].get_transformed_position();
+    pointer.notify_absolute_motion(t(), cx + 10, cy + 10);
+    await Scripting.sleep(50);
+    pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
+    pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
+    await waitFor(() => !spread() && target.has_focus(), 'clicked window focused');
+
+    step('double-click: a click on the background closes the spread');
+    await doubleClick(multi);
+    await waitFor(() => spread(), 'spread shown again');
+    pointer.notify_absolute_motion(t(), primary().x + 2, primary().y + 2);
+    await Scripting.sleep(50);
+    pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
+    pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
+    await waitFor(() => !spread(), 'spread closed');
+
+    step('double-click off: no spread');
+    settings.set_boolean('dock-double-click-spread', false);
+    await Scripting.sleep(50);
+    await doubleClick(multi);
+    await Scripting.sleep(300);
+    assert(!spread(), 'no spread');
+    settings.reset('dock-double-click-spread');
+    pointer.notify_absolute_motion(t(), primary().x + 100, primary().y + 300);
     const defaultHeight = dock().height;
     /**
      * @param {number} size - dock-size
