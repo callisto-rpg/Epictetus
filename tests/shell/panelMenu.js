@@ -78,7 +78,28 @@ async function openMenu(role) {
     menu.open(false);
     await waitFor(() => menu.isOpen, `${role} menu open`);
     await Scripting.waitLeisure();
+    assertCentred(role, menu);
     return menu;
+}
+
+/**
+ * The menu is centred under its button, unless the screen edge pushes it.
+ *
+ * @param {string} role
+ * @param {import('resource:///org/gnome/shell/ui/popupMenu.js').PopupMenu} menu
+ */
+function assertCentred(role, menu) {
+    const [bx] = button(role).get_transformed_position();
+    const buttonCentre = bx + button(role).width / 2;
+    const [mx] = menu.box.get_transformed_position();
+    const menuCentre = mx + menu.box.width / 2;
+    const monitor = Main.layoutManager.primaryMonitor;
+    const pushed =
+        mx <= monitor.x + 16 || mx + menu.box.width >= monitor.x + monitor.width - 16;
+    assert(
+        pushed || Math.abs(menuCentre - buttonCentre) < 2,
+        `${role} menu centred (${menuCentre} vs ${buttonCentre})`,
+    );
 }
 
 async function hideOverview() {
