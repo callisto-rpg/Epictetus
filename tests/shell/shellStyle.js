@@ -11,6 +11,7 @@ import GLib from 'gi://GLib';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
+import {WindowSwitcherPopup} from 'resource:///org/gnome/shell/ui/altTab.js';
 import {AppFolderDialog, FolderIcon} from 'resource:///org/gnome/shell/ui/appDisplay.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {PopupMenu} from 'resource:///org/gnome/shell/ui/popupMenu.js';
@@ -618,6 +619,74 @@ export async function run() {
     settings.set_boolean('dock-enabled', false);
     await Scripting.destroyTestWindows();
     await waitFor(() => sceneWindows().length === 0, 'closed window clone removed');
+
+    step('glass switchers: the Alt+Tab list and its selected item');
+    for (let i = 0; i < 2; i++) await Scripting.createTestWindow({});
+    await Scripting.waitTestWindows();
+    await Scripting.sleep(300);
+    const switcherGlass = list =>
+        list.get_children().filter(c => c.name === 'epictetus-glass');
+    const openSwitcher = async () => {
+        const popup = new WindowSwitcherPopup();
+        assert(popup.show(false, 'switch-windows', 0), 'switcher shown');
+        // Without a modifier held, it would pick a window after a while.
+        GLib.source_remove(popup._noModsTimeoutId);
+        popup._noModsTimeoutId = 0;
+        popup._showImmediately();
+        await waitFor(() => popup._switcherList.mapped, 'switcher mapped');
+        await Scripting.sleep(100);
+        return popup;
+    };
+    let popup = await openSwitcher();
+    let list = popup._switcherList;
+    const [listPanel, selectedPanel] = switcherGlass(list);
+    assert(list.get_first_child() === listPanel, 'glass under the list content');
+    assert(
+        listPanel.width === list.width && listPanel.height === list.height,
+        'glass covers the list',
+    );
+    assert(list.style?.includes('transparent'), 'list theme background replaced');
+    assert(windowsOf(listPanel)?.visible, 'switcher glass shows the windows');
+    const onItem = item => {
+        const [sx, sy] = selectedPanel.get_transformed_position();
+        const [tx, ty] = item.get_transformed_position();
+        return (
+            selectedPanel.opacity === 255 &&
+            Math.abs(sx - tx) < 1 &&
+            Math.abs(sy - ty) < 1 &&
+            Math.abs(selectedPanel.width - item.width) < 1
+        );
+    };
+    assert(onItem(list._items[1]), 'dark glass under the selected item');
+    assert(list._items[1].style?.includes('transparent'), 'selected background replaced');
+    await screenshot('switcher');
+    popup._select(0);
+    await waitFor(() => onItem(list._items[0]), 'dark glass follows the selection');
+    assert(!list._items[1].style?.includes('transparent'), 'unselected background back');
+    popup.destroy();
+    settings.set_boolean('shellstyle-glass-switchers', false);
+    await Scripting.sleep(100);
+    popup = await openSwitcher();
+    list = popup._switcherList;
+    assert(switcherGlass(list).length === 0, 'off: no switcher glass');
+    assert(!list.style?.includes('transparent'), 'off: list background kept');
+    popup.destroy();
+    settings.reset('shellstyle-glass-switchers');
+    await Scripting.sleep(100);
+    popup = await openSwitcher();
+    assert(switcherGlass(popup._switcherList).length === 2, 'on again: switcher glass');
+    settings.set_boolean('shellstyle-glass-switchers', false);
+    await Scripting.sleep(100);
+    list = popup._switcherList;
+    assert(switcherGlass(list).length === 0, 'off while open: glass removed');
+    assert(!list.style?.includes('transparent'), 'off while open: background back');
+    assert(
+        list._items.every(item => !item.style?.includes('transparent')),
+        'off while open: item backgrounds back',
+    );
+    popup.destroy();
+    settings.reset('shellstyle-glass-switchers');
+    await Scripting.destroyTestWindows();
 
     step('dark shell style while apps are light');
     const iface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});

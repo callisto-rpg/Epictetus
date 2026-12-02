@@ -509,15 +509,20 @@
       <summary>Glass menus</summary>
       <description>With glass workspaces, the shell's menus are glass panels: Applications, Places, the calendar and notifications, the system menu, and any other menu drawn with the shell theme.</description>
     </key>
+    <key name="shellstyle-glass-switchers" type="b">
+      <default>true</default>
+      <summary>Glass window switcher</summary>
+      <description>With glass workspaces, the Alt+Tab app and window switchers, their window thumbnails, and the input source and Ctrl+Alt+Tab switchers are glass panels.</description>
+    </key>
     <key name="shellstyle-glass-windows" type="b">
       <default>true</default>
-      <summary>Windows behind the glass dock and menus</summary>
-      <description>The glass dock and menus show the blurred windows under them, not only the wallpaper. Uses more graphics power: the area under them is blurred again whenever a window under them changes.</description>
+      <summary>Windows behind the glass dock, menus and switchers</summary>
+      <description>The glass dock, menus and window switchers show the blurred windows under them, not only the wallpaper. Uses more graphics power: the area under them is blurred again whenever a window under them changes.</description>
     </key>
     <key name="shellstyle-dark-glass" type="b">
       <default>true</default>
       <summary>Dark glass</summary>
-      <description>With glass workspaces, the parts inside glass are dark glass, the same glass 70% black with the same edge: hovered menu items, hovered search results and the system menu's buttons while unchecked.</description>
+      <description>With glass workspaces, the parts inside glass are dark glass, the same glass 70% black with the same edge: hovered menu items, the switchers' selected items, hovered search results and the system menu's buttons while unchecked.</description>
     </key>
     <key name="shellstyle-dark" type="b">
       <default>true</default>

@@ -176,12 +176,22 @@ export function buildTopBarPage(settings) {
     );
     bindEnabled(menusRow, 'shellstyle-glass-workspaces');
     stylingGroup.add(menusRow);
+    const switchersRow = switchRow(
+        settings,
+        'shellstyle-glass-switchers',
+        _('Apply glass effect to the Window Switcher'),
+        _(
+            'The Alt+Tab app and window switchers and their window thumbnails, and the other switchers. Needs glass workspaces (Overview).',
+        ),
+    );
+    bindEnabled(switchersRow, 'shellstyle-glass-workspaces');
+    stylingGroup.add(switchersRow);
     const darkGlassRow = switchRow(
         settings,
         'shellstyle-dark-glass',
         _('Dark glass'),
         _(
-            'Hovered menu items and search results, and the system menu’s buttons, are glass at 70% black, with the same edge. Needs glass workspaces (Overview).',
+            'Hovered menu items and search results, the switchers’ selected items and the system menu’s buttons are glass at 70% black, with the same edge. Needs glass workspaces (Overview).',
         ),
     );
     bindEnabled(darkGlassRow, 'shellstyle-glass-workspaces');

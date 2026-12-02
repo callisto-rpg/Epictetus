@@ -21,8 +21,10 @@
  * focused or selected app result and the hovered list results. With menus
  * on, every shell menu (top bar menus, the calendar, quick settings, and any
  * other PopupMenu) gets one behind its content, from its first opening.
+ * With switchers on, so does each window or app switcher (Alt+Tab and the
+ * like) and its window thumbnails.
  *
- * The dock and menu panels can also show the windows under them (windows):
+ * The dock, menu and switcher panels can also show the windows under them (windows):
  * a clone of the desktop (see WindowScene), clipped to the panel and
  * blurred, so only the panel's area is blurred. It fades out as the overview
  * opens, where the frosted wallpaper is what is behind them.
@@ -30,7 +32,7 @@
  * With dark glass on, the parts inside glass are dark glass panels: the same
  * glass, 70% black, with the same edge. These are the hovered search results,
  * the system menu's buttons while unchecked, and a panel that follows the
- * hovered item of each glass menu.
+ * hovered item of each glass menu or the selected item of each switcher.
  */
 
 import Clutter from 'gi://Clutter';
@@ -44,6 +46,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {AppFolderDialog, FolderIcon} from 'resource:///org/gnome/shell/ui/appDisplay.js';
 import {PopupMenu} from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {QuickSettingsItem} from 'resource:///org/gnome/shell/ui/quickSettings.js';
+import {SwitcherList} from 'resource:///org/gnome/shell/ui/switcherPopup.js';
 import {
     GridSearchResults,
     ListSearchResult,
@@ -77,8 +80,11 @@ const SEARCH_SHADE = 0.35;
 /** Black over a dark glass panel. */
 const DARK_SHADE = 0.7;
 
+/** @type {readonly string[]} groups shown outside the overview, fully glass */
+const ALWAYS_GLASS = Object.freeze(['dock', 'menu', 'switcher']);
+
 const TRANSPARENT = 'background-color: transparent;';
-/** The glass draws its own edge in place of the menu's border. */
+/** The glass draws its own edge in place of a menu's or switcher's border. */
 const MENU_STYLE = `${TRANSPARENT} border-color: transparent;`;
 
 const SHADER = `
@@ -285,15 +291,18 @@ const ItemBox = GObject.registerClass(
  *   corner radius on screen, from the panel's width and horizontal scale
  * @property {() => boolean} lit - hovered, selected or a drop target
  * @property {() => void} restore - give the owner its own background back
- * @property {'workspace' | 'folder' | 'dock' | 'search' | 'menu'} group - what it is on
- * @property {() => boolean} [open] - a menu's panel is followed while open
+ * @property {'workspace' | 'folder' | 'dock' | 'search' | 'menu' | 'switcher'} group
+ *   what it is on
+ * @property {() => boolean} [open] - a menu's or switcher's panel is followed
+ *   while open
  * @property {number} [shade] - dark overlay, 0 to 1
  * @property {boolean} [dark] - dark glass: shaded, untinted
  * @property {() => boolean} [shown] - shown only while this is true
  * @property {((shown: boolean) => void) | undefined} [onShown] - swaps the
  *   owner's theme background for the panel while shown
  * @property {boolean} [wasShown]
- * @property {Windows | null} windows - the windows under a dock or menu panel
+ * @property {Windows | null} windows - the windows under a dock, menu or
+ *   switcher panel
  * @property {string} state - last applied geometry, to skip unchanged frames
  */
 
@@ -309,6 +318,7 @@ export class Glass {
     #folderInjections = new InjectionManager();
     #searchInjections = new InjectionManager();
     #menuInjections = new InjectionManager();
+    #switcherInjections = new InjectionManager();
     #signals = new SignalTracker();
     #dockSignals = new SignalTracker();
     /** @type {Set<Panel>} */
@@ -332,13 +342,26 @@ export class Glass {
      * @param {boolean} params.search - also the search bar and results
      * @param {boolean} params.dock - also the dock's workspace buttons
      * @param {boolean} params.menus - also the shell's menus
-     * @param {boolean} params.windows - dock and menu panels show the windows
+     * @param {boolean} params.switchers - also the window and app switchers
+     * @param {boolean} params.windows - dock, menu and switcher panels show the
+     *   windows
      * @param {number} params.windowsRadius - blur of those windows
      * @param {boolean} params.darkGlass - parts inside glass are dark glass
      */
     constructor(
         backdrop,
-        {dark, tinted, folders, search, dock, menus, windows, windowsRadius, darkGlass},
+        {
+            dark,
+            tinted,
+            folders,
+            search,
+            dock,
+            menus,
+            switchers,
+            windows,
+            windowsRadius,
+            darkGlass,
+        },
     ) {
         this.#backdrop = backdrop;
         this.#tint = dark ? TINT.dark : TINT.light;
@@ -370,6 +393,7 @@ export class Glass {
         this.setSearch(search);
         this.setDock(dock);
         this.setMenus(menus);
+        this.setSwitchers(switchers);
 
         this.#signals.connect(Main.overview, 'showing', () => this.#syncFrames());
         this.#signals.connect(Main.overview, 'hidden', () => this.#syncFrames());
@@ -412,7 +436,7 @@ export class Glass {
     /** @param {Panel} panel */
     #addWindows(panel) {
         if (!this.#scene || panel.windows) return;
-        if (panel.group !== 'dock' && panel.group !== 'menu') return;
+        if (!ALWAYS_GLASS.includes(panel.group)) return;
         const clone = new Clutter.Clone({source: this.#scene.actor});
         // Clipped, its paint volume is its own box: the blur covers that box only.
         const layer = new Clutter.Actor({
@@ -611,6 +635,96 @@ export class Glass {
     }
 
     /**
+     * Each switcher (window, app, input source and Ctrl+Alt+Tab, and an app's
+     * window thumbnails) is a new SwitcherList, made as it opens.
+     *
+     * @param {boolean} switchers
+     */
+    setSwitchers(switchers) {
+        this.#switcherInjections.clear();
+        this.#removePanels('switcher');
+        if (!switchers) return;
+
+        const glass = this;
+        /** @type {WeakMap<object, () => void>} */
+        const highlighted = new WeakMap();
+        this.#switcherInjections.overrideMethod(
+            SwitcherList.prototype,
+            '_init',
+            init =>
+                /**
+                 * @this {any} the new switcher list
+                 * @param {...any} args
+                 */
+                function (...args) {
+                    init.call(this, ...args);
+                    const onHighlight = glass.#attachSwitcher(this);
+                    if (onHighlight) highlighted.set(this, onHighlight);
+                },
+        );
+        this.#switcherInjections.overrideMethod(
+            SwitcherList.prototype,
+            'highlight',
+            highlight =>
+                /**
+                 * @this {any} the switcher list
+                 * @param {...any} args
+                 */
+                function (...args) {
+                    highlight.call(this, ...args);
+                    highlighted.get(this)?.();
+                },
+        );
+    }
+
+    /**
+     * The panels are the list's first children. The list allocates only its
+     * own, so they are allocated here, after the list, as it scrolls and as
+     * its highlighted item changes.
+     *
+     * @param {any} list - a SwitcherList
+     * @returns {(() => void) | null} follows the highlighted item
+     */
+    #attachSwitcher(list) {
+        const style = list.style;
+        const open = () => list.mapped;
+        const panel = this.#addPanel(Main.layoutManager.primaryIndex, {
+            radius: (width, sx) => themeRadius(list) * sx,
+            lit: () => false,
+            restore: () => (list.style = style),
+            group: 'switcher',
+            open,
+        });
+        if (!panel) return null;
+        list.insert_child_at_index(panel.actor, 0);
+        list.style = `${style ?? ''}${MENU_STYLE}`;
+
+        // The scroll view is the items' frame, in the list's coordinates.
+        const setItem = this.#darkGlass
+            ? this.#addItemPanel(panel, list._scrollView, open)
+            : null;
+        const layout = () => {
+            const [width, height] = list.allocation.get_size();
+            const box = new Clutter.ActorBox();
+            box.init_rect(0, 0, width, height);
+            for (const child of list.get_children())
+                if (child.name === 'epictetus-glass') child.allocate(box);
+        };
+        list.connectObject(
+            'notify::allocation',
+            layout,
+            'notify::mapped',
+            () => this.#syncFrames(),
+            panel.actor,
+        );
+        list._scrollView.hadjustment.connectObject('notify::value', layout, panel.actor);
+        return () => {
+            setItem?.(list._items[list._highlighted] ?? null);
+            layout();
+        };
+    }
+
+    /**
      * @param {any} menu - a PopupMenu
      * @returns {number} the monitor it opens on
      */
@@ -639,11 +753,46 @@ export class Glass {
      * @param {Panel} menuPanel
      */
     #attachHover(menu, menuPanel) {
+        const setItem = this.#addItemPanel(menuPanel, menu.box, () => menu.isOpen);
+        menu.connectObject(
+            'active-changed',
+            (_menu, next) => setItem?.(next),
+            menuPanel.actor,
+        );
+    }
+
+    /**
+     * A dark glass panel just above an owner's glass, under one of its items,
+     * whose theme background it replaces while there.
+     *
+     * @param {Panel} under - the owner's glass
+     * @param {Clutter.Actor} source - a sibling of the panel, holding the items
+     * @param {Panel['open']} open
+     * @returns {((item: St.Widget | null) => void) | null} sets the item
+     */
+    #addItemPanel(under, source, open) {
         /** @type {St.Widget | null} */
         let item = null;
         /** @type {string | null} */
         let itemStyle = null;
-        const setItem = (/** @type {St.Widget | null} */ next) => {
+        const panel = this.#addPanel(under.monitorIndex, {
+            radius: (width, sx) => (item ? themeRadius(item) : 0) * sx,
+            lit: () => false,
+            shown: () => !!item?.mapped,
+            restore: () => {},
+            group: under.group,
+            dark: true,
+            open,
+        });
+        if (!panel) return null;
+        panel.actor.add_constraint(new ItemBox(() => item, source));
+        under.actor.get_parent()?.insert_child_above(panel.actor, under.actor);
+        // Gone with the owner's glass: the item gets its own background back.
+        panel.actor.connect('destroy', () => {
+            if (item) item.style = itemStyle;
+        });
+        return next => {
+            if (next === item) return;
             if (item) {
                 item.style = itemStyle;
                 item.disconnectObject(panel.actor);
@@ -656,23 +805,6 @@ export class Glass {
             }
             panel.actor.queue_relayout();
         };
-        const panel = this.#addPanel(menuPanel.monitorIndex, {
-            radius: (width, sx) => (item ? themeRadius(item) : 0) * sx,
-            lit: () => false,
-            shown: () => !!item?.mapped,
-            restore: () => {},
-            group: 'menu',
-            dark: true,
-            open: () => menu.isOpen,
-        });
-        if (!panel) return;
-        panel.actor.add_constraint(new ItemBox(() => item, menu.box));
-        menuPanel.actor.get_parent()?.insert_child_above(panel.actor, menuPanel.actor);
-        menu.connectObject('active-changed', (_menu, next) => setItem(next), panel.actor);
-        // Gone with the menu's glass: the item gets its own background back.
-        panel.actor.connect('destroy', () => {
-            if (item) item.style = itemStyle;
-        });
     }
 
     /**
@@ -951,11 +1083,11 @@ export class Glass {
         const sx = box.get_width() / width,
             sy = box.get_height() / height;
         // Glass follows the overview, also in the app grid where the shell
-        // shows its workspaces square and flat. The dock and menus are always glass.
-        const progress =
-            panel.group === 'dock' || panel.group === 'menu'
-                ? 1
-                : Math.min(this.#overview.value, 1);
+        // shows its workspaces square and flat. The dock, menus and switchers
+        // are always glass.
+        const progress = ALWAYS_GLASS.includes(panel.group)
+            ? 1
+            : Math.min(this.#overview.value, 1);
         const radius = panel.radius(width, sx, progress);
         const lit = panel.lit();
         // The state stays at 1 once the overview is hidden after startup.
@@ -1020,6 +1152,7 @@ export class Glass {
         this.#folderInjections.clear();
         this.#searchInjections.clear();
         this.#menuInjections.clear();
+        this.#switcherInjections.clear();
         for (const panel of [...this.#panels]) {
             if (!this.#panels.has(panel)) continue;
             panel.actor.destroy();

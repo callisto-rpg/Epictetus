@@ -336,10 +336,14 @@ features/shellStyle/
                shader for shape, tint, edge. Dark glass (shellstyle-dark-glass):
                the same panel shaded 70% black, untinted, on hovered search results,
                unchecked system menu buttons (QuickSettingsItem, scanned on each open)
-               and one panel per glass menu following its active item (ItemBox)
+               and one panel per glass menu following its active item (ItemBox).
+               Window switchers (shellstyle-glass-switchers): SwitcherList._init
+               and highlight patched; the panels are the list's first children,
+               allocated by Glass (the list allocates only its own), and a dark
+               panel follows the highlighted item
   windowScene.js WindowScene (shellstyle-glass-windows): a hidden actor in uiGroup
                with the wallpaper and a clone of each window actor, in stacking order
-               and position; the dock and menu glass panels clone it into a clipped,
+               and position; the dock, menu and switcher glass panels clone it into a clipped,
                blurred layer, faded out as the overview opens
   darkTheme.js DarkTheme (shellstyle-dark): replaces the light St.Theme with one
                built on the session's -dark.css, with the same extension and
