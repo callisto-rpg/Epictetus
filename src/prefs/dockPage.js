@@ -104,6 +104,15 @@ export function buildDockPage(settings) {
             _('Spreads only that app’s windows. Click one to focus it.'),
         ),
     );
+    iconsGroup.add(
+        switchRow(
+            'dock-super-tab',
+            _('Super+Tab switches apps in the dock'),
+            _(
+                'Shows the apps of every workspace in the dock. Press Tab or the arrow keys to move between them, release Super to switch. Alt+Tab keeps the shell’s switcher.',
+            ),
+        ),
+    );
     page.add(iconsGroup);
 
     const tooltipsGroup = new Adw.PreferencesGroup({title: _('Tooltips')});

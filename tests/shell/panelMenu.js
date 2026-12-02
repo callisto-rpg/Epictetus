@@ -78,7 +78,8 @@ async function openMenu(role) {
     menu.open(false);
     await waitFor(() => menu.isOpen, `${role} menu open`);
     await Scripting.waitLeisure();
-    assertCentred(role, menu);
+    // Places fills in its bookmarks after opening and moves once they are in.
+    await waitFor(() => centred(role, menu), `${role} menu centred`);
     return menu;
 }
 
@@ -87,8 +88,9 @@ async function openMenu(role) {
  *
  * @param {string} role
  * @param {import('resource:///org/gnome/shell/ui/popupMenu.js').PopupMenu} menu
+ * @returns {boolean}
  */
-function assertCentred(role, menu) {
+function centred(role, menu) {
     const [bx] = button(role).get_transformed_position();
     const buttonCentre = bx + button(role).width / 2;
     const [mx] = menu.box.get_transformed_position();
@@ -96,10 +98,7 @@ function assertCentred(role, menu) {
     const monitor = Main.layoutManager.primaryMonitor;
     const pushed =
         mx <= monitor.x + 16 || mx + menu.box.width >= monitor.x + monitor.width - 16;
-    assert(
-        pushed || Math.abs(menuCentre - buttonCentre) < 2,
-        `${role} menu centred (${menuCentre} vs ${buttonCentre})`,
-    );
+    return pushed || Math.abs(menuCentre - buttonCentre) < 2;
 }
 
 async function hideOverview() {

@@ -13,6 +13,10 @@
  * attention bounce or wiggle, with one choice for a shown dock and one for a
  * hidden dock.
  *
+ * With dock-super-tab, Super+Tab (the shell's switch-applications binding
+ * held with Super) switches apps in the dock instead of the shell's
+ * switcher (see switcher.js). Other bindings, such as Alt+Tab, keep it.
+ *
  * Replacing the overview's dash: approach inspired by Dash to Dock's
  * docking.js (https://github.com/micheleg/dash-to-dock, GPL-2.0-or-later);
  * no code copied. See CREDITS.md.
@@ -34,6 +38,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Feature} from '../../core/feature.js';
 import {PressureEdge} from '../../core/pressureEdge.js';
 import {Dock} from './dock.js';
+import {DockSwitcher} from './switcher.js';
 import {WindowOverlap} from './windowOverlap.js';
 import {WorkspaceNames} from './workspaceNames.js';
 
@@ -42,6 +47,12 @@ const SLIDE_TIME = 200;
 const HIDE_DELAY = 1000;
 /** Pointer pressure on the bottom edge, in pixels (as the top bar's default). */
 const PRESSURE_THRESHOLD = 100;
+
+const SWITCH_BINDINGS = Object.freeze([
+    'switch-applications',
+    'switch-applications-backward',
+]);
+const SUPER_MASK = Clutter.ModifierType.MOD4_MASK | Clutter.ModifierType.SUPER_MASK;
 
 export default class DockFeature extends Feature {
     /** @type {Dock | null} */
@@ -60,6 +71,9 @@ export default class DockFeature extends Feature {
     _hideTimeoutId = 0;
     _shown = true;
     _unredirectDisabled = false;
+    /** @type {DockSwitcher | null} */
+    _switcher = null;
+    _switchBindings = false;
 
     enable() {
         this.debug('enable');
@@ -113,13 +127,18 @@ export default class DockFeature extends Feature {
             ],
             () => this._syncOptions(),
         );
+        this.onSettingsChanged(['dock-super-tab'], () => this._syncSwitchBindings());
         this._syncOptions();
+        this._syncSwitchBindings();
         this._sync(false);
     }
 
     disable() {
         this.debug('disable');
         this._cancelHide();
+        this._switcher?.destroy();
+        this._switcher = null;
+        this._setSwitchBindings(false);
         this._setUnredirect(true);
         this._injections?.clear();
         this._injections = null;
@@ -178,6 +197,64 @@ export default class DockFeature extends Feature {
         );
         // Existing menus update on this.
         AppFavorites.getAppFavorites().emit('changed');
+    }
+
+    _syncSwitchBindings() {
+        this._setSwitchBindings(this.settings.get_boolean('dock-super-tab'));
+    }
+
+    /**
+     * The shell's handler is a bound _startSwitcher: putting one back
+     * restores it.
+     *
+     * @param {boolean} on
+     */
+    _setSwitchBindings(on) {
+        if (on === this._switchBindings) return;
+        this._switchBindings = on;
+        const shell = Main.wm._startSwitcher.bind(Main.wm);
+        for (const name of SWITCH_BINDINGS) {
+            Main.wm.setCustomKeybindingHandler(
+                name,
+                Shell.ActionMode.NORMAL,
+                on
+                    ? (display, window, event, binding) =>
+                          this._onSwitchBinding(display, window, event, binding)
+                    : shell,
+            );
+        }
+    }
+
+    /**
+     * @param {any} display
+     * @param {any} window
+     * @param {any} event
+     * @param {any} binding - a Meta.KeyBinding
+     */
+    _onSwitchBinding(display, window, event, binding) {
+        // A fullscreen monitor hides the dock.
+        if (
+            !(binding.get_mask() & SUPER_MASK) ||
+            this._switcher ||
+            !this._dock ||
+            Main.layoutManager.primaryMonitor?.inFullscreen
+        ) {
+            Main.wm._startSwitcher(display, window, event, binding);
+            return;
+        }
+        this.debug('switch apps in the dock');
+        const switcher = new DockSwitcher(this._dock, {
+            backward: binding.is_reversed(),
+            mask: binding.get_mask(),
+            onEnd: () => {
+                if (this._switcher !== switcher) return;
+                this._switcher = null;
+                this._sync();
+            },
+        });
+        if (switcher.ended) return;
+        this._switcher = switcher;
+        this._sync();
     }
 
     _syncOptions() {
@@ -262,6 +339,7 @@ export default class DockFeature extends Feature {
             visibility === 'always' ||
             this._inOverview ||
             this._pinned ||
+            this._switcher !== null ||
             this._dock.held ||
             (visibility === 'dodge' && !this._overlap.overlaps)
         );

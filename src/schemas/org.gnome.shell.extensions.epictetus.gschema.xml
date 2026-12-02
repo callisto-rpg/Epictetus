@@ -411,6 +411,11 @@
       <summary>Show the app grid button on an empty workspace</summary>
       <description>The dock shows a button that opens the app grid while the active workspace has no windows.</description>
     </key>
+    <key name="dock-super-tab" type="b">
+      <default>true</default>
+      <summary>Super+Tab switches apps in the dock</summary>
+      <description>Super+Tab (the switch-applications shortcut held with Super) shows every workspace's apps in the dock; Tab and the arrow keys move between them, releasing Super switches to the selected one. Other switch-applications shortcuts, such as Alt+Tab, keep the shell's switcher.</description>
+    </key>
     <key name="dock-click-minimize" type="b">
       <default>false</default>
       <summary>Minimize the focused app on click</summary>
@@ -503,6 +508,26 @@
       <default>true</default>
       <summary>Glass search</summary>
       <description>With glass workspaces, the overview's search bar (darkened), its app results, its hovered results and its result cards are glass panels too.</description>
+    </key>
+    <key name="shellstyle-glass-menus" type="b">
+      <default>true</default>
+      <summary>Glass menus</summary>
+      <description>With glass workspaces, the shell's menus are glass panels: Applications, Places, the calendar and notifications, the system menu, and any other menu drawn with the shell theme.</description>
+    </key>
+    <key name="shellstyle-glass-windows" type="b">
+      <default>true</default>
+      <summary>Windows behind the glass dock and menus</summary>
+      <description>The glass dock and menus show the blurred windows under them, not only the wallpaper. Uses more graphics power: the area under them is blurred again whenever a window under them changes.</description>
+    </key>
+    <key name="shellstyle-dark-glass" type="b">
+      <default>true</default>
+      <summary>Dark glass</summary>
+      <description>With glass workspaces, the parts inside glass are dark glass, the same glass 70% black with the same edge: hovered menu items, hovered search results and the system menu's buttons while unchecked.</description>
+    </key>
+    <key name="shellstyle-dark" type="b">
+      <default>true</default>
+      <summary>Dark shell style</summary>
+      <description>The shell (menus, dock, top bar, notifications) uses its dark style even when the light style is chosen. Apps keep the chosen style.</description>
     </key>
 
   </schema>

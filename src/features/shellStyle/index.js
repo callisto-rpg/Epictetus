@@ -5,8 +5,10 @@
  * Shell styling: in the overview the wallpaper stays in place, blurred
  * (shellstyle-blur), and workspaces become glass panels over it
  * (shellstyle-glass-workspaces), as can the app folders and the search
- * (shellstyle-glass-app-folders, shellstyle-glass-search). The dock's workspace buttons can be glass
- * too (dock-follow-overview-theme).
+ * (shellstyle-glass-app-folders, shellstyle-glass-search) and the shell's
+ * menus (shellstyle-glass-menus). The dock's workspace buttons can be glass
+ * too (dock-follow-overview-theme). The shell can stay dark while apps are
+ * light (shellstyle-dark).
  */
 
 import St from 'gi://St';
@@ -15,6 +17,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {Feature} from '../../core/feature.js';
 import {Backdrop} from './backdrop.js';
+import {DarkTheme, darkStylesheet} from './darkTheme.js';
 import {Glass} from './glass.js';
 
 export default class ShellStyleFeature extends Feature {
@@ -22,11 +25,18 @@ export default class ShellStyleFeature extends Feature {
     #backdrop = null;
     /** @type {Glass | null} */
     #glass = null;
+    /** @type {DarkTheme | null} */
+    #darkTheme = null;
 
     enable() {
-        this.onSettingsChanged(['shellstyle-blur', 'shellstyle-glass-workspaces'], () =>
-            this.#rebuild(),
+        this.onSettingsChanged(
+            ['shellstyle-blur', 'shellstyle-glass-workspaces', 'shellstyle-dark-glass'],
+            () => this.#rebuild(),
         );
+        this.onSettingsChanged(['shellstyle-dark'], () => {
+            this.#syncDark();
+            this.#rebuild();
+        });
         this.onSettingsChanged(['shellstyle-blur-radius'], () =>
             this.#backdrop?.setBlurRadius(
                 this.settings.get_int('shellstyle-blur-radius'),
@@ -35,9 +45,14 @@ export default class ShellStyleFeature extends Feature {
         this.onSettingsChanged(['shellstyle-darken'], () =>
             this.#backdrop?.setDarken(this.settings.get_int('shellstyle-darken') / 100),
         );
-        this.onSettingsChanged(['shellstyle-glass-blur-radius'], () =>
-            this.#backdrop?.setFrostRadius(
-                this.settings.get_int('shellstyle-glass-blur-radius'),
+        this.onSettingsChanged(['shellstyle-glass-blur-radius'], () => {
+            const radius = this.settings.get_int('shellstyle-glass-blur-radius');
+            this.#backdrop?.setFrostRadius(radius);
+            this.#glass?.setWindowsRadius(radius);
+        });
+        this.onSettingsChanged(['shellstyle-glass-windows'], () =>
+            this.#glass?.setWindows(
+                this.settings.get_boolean('shellstyle-glass-windows'),
             ),
         );
         this.onSettingsChanged(['shellstyle-glass-app-folders'], () =>
@@ -51,6 +66,9 @@ export default class ShellStyleFeature extends Feature {
         this.onSettingsChanged(['dock-follow-overview-theme'], () =>
             this.#glass?.setDock(this.settings.get_boolean('dock-follow-overview-theme')),
         );
+        this.onSettingsChanged(['shellstyle-glass-menus'], () =>
+            this.#glass?.setMenus(this.settings.get_boolean('shellstyle-glass-menus')),
+        );
         this.onSettingsChanged(['shellstyle-glass-tint'], () =>
             this.#glass?.setTinted(this.settings.get_boolean('shellstyle-glass-tint')),
         );
@@ -60,12 +78,15 @@ export default class ShellStyleFeature extends Feature {
         this.signals.connect(St.Settings.get(), 'notify::color-scheme', () =>
             this.#rebuild(),
         );
+        this.#syncDark();
         this.#rebuild();
         this.debug('enabled');
     }
 
     disable() {
         this.#teardown();
+        this.#darkTheme?.destroy();
+        this.#darkTheme = null;
         this.debug('disabled');
     }
 
@@ -75,7 +96,9 @@ export default class ShellStyleFeature extends Feature {
         const glass = this.settings.get_boolean('shellstyle-glass-workspaces');
         if (!blur && !glass) return;
 
-        const dark = St.Settings.get().color_scheme === St.SystemColorScheme.PREFER_DARK;
+        const dark =
+            !!this.#darkTheme ||
+            St.Settings.get().color_scheme === St.SystemColorScheme.PREFER_DARK;
         this.#backdrop = new Backdrop({
             blur,
             blurRadius: this.settings.get_int('shellstyle-blur-radius'),
@@ -90,7 +113,11 @@ export default class ShellStyleFeature extends Feature {
                 tinted: this.settings.get_boolean('shellstyle-glass-tint'),
                 folders: this.settings.get_boolean('shellstyle-glass-app-folders'),
                 search: this.settings.get_boolean('shellstyle-glass-search'),
+                menus: this.settings.get_boolean('shellstyle-glass-menus'),
                 dock: this.settings.get_boolean('dock-follow-overview-theme'),
+                windows: this.settings.get_boolean('shellstyle-glass-windows'),
+                windowsRadius: this.settings.get_int('shellstyle-glass-blur-radius'),
+                darkGlass: this.settings.get_boolean('shellstyle-dark-glass'),
             });
         }
         this.debug(`blur ${blur}, glass ${glass}`);
@@ -101,5 +128,14 @@ export default class ShellStyleFeature extends Feature {
         this.#glass = null;
         this.#backdrop?.destroy();
         this.#backdrop = null;
+    }
+
+    #syncDark() {
+        this.#darkTheme?.destroy();
+        this.#darkTheme = null;
+        if (!this.settings.get_boolean('shellstyle-dark')) return;
+        const file = darkStylesheet();
+        if (file) this.#darkTheme = new DarkTheme(file);
+        else this.logger.warn(`${this.name}: no dark stylesheet for this session`);
     }
 }

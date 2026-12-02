@@ -11,7 +11,7 @@ a specific work-flow.
 
 - **Top bar**: hidden on the desktop, shown in the overview. A downwards
   three-finger swipe reveals it, with an additional swipe to open a menu.
-  `Super`+`Z` or by pushing the pointer against  the top edge also works.
+  `Super`+`Z` or by pushing the pointer against the top edge also works.
 
 - **Epictetus menu**: an Applications menu with shortcuts and a couple useful
   features (such as force quit) and a Places menu where folders and ejectable
