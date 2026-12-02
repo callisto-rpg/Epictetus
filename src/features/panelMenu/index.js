@@ -130,7 +130,7 @@ export default class PanelMenuFeature extends Feature {
         return Gio.File.new_for_uri(
             GLib.Uri.resolve_relative(
                 import.meta.url,
-                '../../icons/EpictetusLogo.png',
+                '../../icons/EpictetusLogo.svg',
                 GLib.UriFlags.NONE,
             ),
         );
