@@ -20,11 +20,11 @@ export class FavoritesRow {
     #row = null;
     #favorites = AppFavorites.getAppFavorites();
     #favoritesId = 0;
-    #iconSize;
+    /** The app grid's layout, whose icon size the row follows. */
+    #gridLayout;
+    #gridLayoutId = 0;
 
-    /** @param {number} iconSize - the dock's app icon size */
-    constructor(iconSize) {
-        this.#iconSize = iconSize;
+    constructor() {
         const controls = Main.overview._overview._controls;
         const bin = controls._searchEntryBin;
         const row = new St.BoxLayout({name: 'epictetus-overview-favorites'});
@@ -72,14 +72,10 @@ export class FavoritesRow {
         );
 
         this.#favoritesId = this.#favorites.connect('changed', () => this.#redisplay());
-        this.#redisplay();
-        bin.queue_relayout();
-    }
-
-    /** @param {number} iconSize */
-    setIconSize(iconSize) {
-        if (iconSize === this.#iconSize) return;
-        this.#iconSize = iconSize;
+        this.#gridLayout = controls._appDisplay._grid.layout_manager;
+        this.#gridLayoutId = this.#gridLayout.connect('notify::icon-size', () =>
+            this.#redisplay(),
+        );
         this.#redisplay();
     }
 
@@ -88,13 +84,15 @@ export class FavoritesRow {
         row.destroy_all_children();
         for (const app of this.#favorites.getFavorites()) {
             const icon = new DashIcon(app);
-            icon.icon.setIconSize(this.#iconSize);
+            icon.icon.setIconSize(this.#gridLayout.iconSize);
             row.add_child(icon);
         }
+        Main.overview._overview._controls._searchEntryBin.queue_relayout();
     }
 
     destroy() {
         this.#favorites.disconnect(this.#favoritesId);
+        this.#gridLayout.disconnect(this.#gridLayoutId);
         this.#injections.clear();
         this.#row?.destroy();
         this.#row = null;

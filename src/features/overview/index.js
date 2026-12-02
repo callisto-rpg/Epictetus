@@ -5,7 +5,7 @@
  * Overview tweaks: open the overview at login, and whenever the active
  * workspace changes to one without windows. Optionally hide the workspace
  * thumbnails. Window captions never show. The favourite apps sit under the
- * search entry, as big as the dock's icons, and the workspace is small
+ * search entry, as big as the app grid's icons, and the workspace is small
  * enough to show part of each neighbour.
  */
 
@@ -23,8 +23,6 @@ import {WorkspacesView} from 'resource:///org/gnome/shell/ui/workspacesView.js';
 import {Feature} from '../../core/feature.js';
 import {FavoritesRow} from './favoritesRow.js';
 
-/** The dock's app icon size at dock-size 100 (dock/dock.js). */
-const DOCK_ICON_SIZE = 48;
 /** The workspace's size relative to one leaving half of each neighbour visible. */
 const WORKSPACE_SCALE = 1.3;
 
@@ -54,10 +52,7 @@ export default class OverviewFeature extends Feature {
         );
         this.#syncThumbnails();
         this.#hideCaptions();
-        this.#favorites = new FavoritesRow(this.#dockIconSize());
-        this.onSettingsChanged(['dock-size'], () =>
-            this.#favorites?.setIconSize(this.#dockIconSize()),
-        );
+        this.#favorites = new FavoritesRow();
         this.#shrinkWorkspace();
         this.debug('enabled');
     }
@@ -133,11 +128,6 @@ export default class OverviewFeature extends Feature {
         );
         for (const preview of findAll(Main.layoutManager.overviewGroup, WindowPreview))
             hide(preview);
-    }
-
-    /** @returns {number} the dock's app icon size, which follows dock-size */
-    #dockIconSize() {
-        return Math.round((DOCK_ICON_SIZE * this.settings.get_int('dock-size')) / 100);
     }
 
     /**

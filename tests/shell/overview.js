@@ -165,15 +165,11 @@ export async function run() {
     const [, entryY] = Main.overview.searchEntry.get_transformed_position();
     const [, rowY] = row.get_transformed_position();
     assert(rowY >= entryY + Main.overview.searchEntry.height, 'row under the entry');
-    const iconSize = Math.round((48 * settings.get_int('dock-size')) / 100);
-    assert(row.get_child_at_index(0).icon.iconSize === iconSize, 'dock-sized icons');
-    settings.set_int('dock-size', 150);
-    await Scripting.sleep(100);
+    const gridIconSize = controls._appDisplay._grid.layout_manager.iconSize;
     assert(
-        favoritesRow().get_child_at_index(0).icon.iconSize === 72,
-        'icons follow dock-size',
+        row.get_child_at_index(0).icon.iconSize === gridIconSize,
+        `icons at the app grid's size (${gridIconSize})`,
     );
-    settings.reset('dock-size');
     assert(
         workspaceShare() <= 0.65,
         `workspace at most 1.3 × half (${workspaceShare()})`,

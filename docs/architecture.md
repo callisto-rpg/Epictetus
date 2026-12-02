@@ -306,8 +306,9 @@ features/overview/
   `Main.overview.show()` if the overview is hidden, the action mode is NORMAL
   and the workspace has no window other than skip-taskbar or all-workspaces
   ones.
-- **Favourites row**: `DashIcon`s (no labels) of `AppFavorites`, at the dock's
-  icon size (48 px × `dock-size` %), rebuilt on `changed` and `dock-size`, in an `St.BoxLayout` child of the controls. The search entry
+- **Favourites row**: `DashIcon`s (no labels) of `AppFavorites`, at the app
+  grid's icon size, rebuilt on `AppFavorites` `changed` and the grid layout's
+  `notify::icon-size`, in an `St.BoxLayout` child of the controls. The search entry
   stays the child of `_searchEntryBin` (shell styling wraps it in glass); the
   bin's `get_preferred_height` and `allocate` are overridden on the instance
   so it asks for the row's height too and allocates the row below the entry.
