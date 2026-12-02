@@ -356,7 +356,8 @@ features/shellStyle/
   glass.js     Glass: a panel in each WorkspaceBackground (patched _init) cloning
                the backdrop and frost, optionally in app folder tiles and the
                folder dialog, and in the dock's workspace buttons and hovered app tiles
-               (dock-follow-overview-theme, always fully frosted); GlassEffect
+               (dock-follow-overview-theme, always fully frosted), and in the overview's
+               hovered favourites (shellstyle-glass-search); GlassEffect
                shader for shape, tint, edge. Dark glass (shellstyle-dark-glass):
                the same panel shaded 70% black, untinted, on hovered search results,
                unchecked system menu buttons (QuickSettingsItem, scanned on each open)

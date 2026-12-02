@@ -18,7 +18,8 @@
  * dock following the overview, so do the dock's workspace buttons, fully
  * frosted outside the overview too, and its app tiles while hovered. With
  * search on, so do the search bar, darkened, the search result cards, the
- * focused or selected app result and the hovered list results. With menus
+ * focused or selected app result, the hovered list results and the hovered
+ * favourites under the search bar (overview feature). With menus
  * on, every shell menu (top bar menus, the calendar, quick settings, and any
  * other PopupMenu) gets one behind its content, from its first opening.
  *
@@ -311,6 +312,7 @@ export class Glass {
     #menuInjections = new InjectionManager();
     #signals = new SignalTracker();
     #dockSignals = new SignalTracker();
+    #searchSignals = new SignalTracker();
     /** @type {Set<Panel>} */
     #panels = new Set();
     #frameId = 0;
@@ -477,10 +479,18 @@ export class Glass {
     /** @param {boolean} search */
     setSearch(search) {
         this.#searchInjections.clear();
+        this.#searchSignals.disconnectAll();
         this.#removePanels('search');
         if (!search) return;
 
         this.#attachBehind(Main.overview.searchEntry, 'search', SEARCH_SHADE);
+        // The overview feature's favourites, under the search bar.
+        this.#watchChildren(
+            this.#searchSignals,
+            Main.overview._overview._controls,
+            'epictetus-overview-favorites',
+            icon => this.#attachTile(icon, 'search', {when: 'hover'}),
+        );
         const glass = this;
         const attachCard = (/** @type {any} */ results) =>
             glass.#attachBehind(results._container, 'search');
@@ -555,25 +565,39 @@ export class Glass {
             else if (button?.has_style_class_name?.('overview-tile'))
                 this.#attachTile(button, 'dock', {when: 'hover'});
         };
-        const watch = (/** @type {Clutter.Actor} */ actor) => {
-            if (actor.name !== 'epictetus-dock') return;
-            const added = this.#dockSignals.connect(actor, 'child-added', (_dock, item) =>
-                attachItem(item),
-            );
-            // A dock turned off and on is a new actor: forget the old one's
-            // handlers, which can't be disconnected once it is disposed.
-            const destroyed = this.#dockSignals.connect(actor, 'destroy', () => {
-                this.#dockSignals.disconnect(added);
-                this.#dockSignals.disconnect(destroyed);
-            });
-            for (const item of actor.get_children()) attachItem(item);
-        };
-        this.#dockSignals.connect(
+        this.#watchChildren(
+            this.#dockSignals,
             Main.layoutManager.uiGroup,
-            'child-added',
-            (_g, actor) => watch(actor),
+            'epictetus-dock',
+            attachItem,
         );
-        for (const actor of Main.layoutManager.uiGroup.get_children()) watch(actor);
+    }
+
+    /**
+     * Calls attach on each child of parent's child named name, now and as
+     * they are added, and on those of any later actor of that name.
+     *
+     * @param {SignalTracker} signals
+     * @param {Clutter.Actor} parent
+     * @param {string} name
+     * @param {(child: Clutter.Actor) => void} attach
+     */
+    #watchChildren(signals, parent, name, attach) {
+        const watch = (/** @type {Clutter.Actor} */ actor) => {
+            if (actor.name !== name) return;
+            const added = signals.connect(actor, 'child-added', (_actor, child) =>
+                attach(child),
+            );
+            // An actor turned off and on is a new actor: forget the old one's
+            // handlers, which can't be disconnected once it is disposed.
+            const destroyed = signals.connect(actor, 'destroy', () => {
+                signals.disconnect(added);
+                signals.disconnect(destroyed);
+            });
+            for (const child of actor.get_children()) attach(child);
+        };
+        signals.connect(parent, 'child-added', (_parent, actor) => watch(actor));
+        for (const actor of parent.get_children()) watch(actor);
     }
 
     /**
@@ -1015,6 +1039,7 @@ export class Glass {
     destroy() {
         this.#signals.disconnectAll();
         this.#dockSignals.disconnectAll();
+        this.#searchSignals.disconnectAll();
         this.#frameId = 0;
         this.#injections.clear();
         this.#folderInjections.clear();
