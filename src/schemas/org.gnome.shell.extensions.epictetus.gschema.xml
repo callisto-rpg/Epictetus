@@ -504,6 +504,11 @@
       <summary>Glass search</summary>
       <description>With glass workspaces, the overview's search bar (darkened), its app results, its hovered results and its result cards are glass panels too.</description>
     </key>
+    <key name="shellstyle-glass-menus" type="b">
+      <default>true</default>
+      <summary>Glass menus</summary>
+      <description>With glass workspaces, the shell's menus are glass panels: Applications, Places, the calendar and notifications, the system menu, and any other menu drawn with the shell theme.</description>
+    </key>
 
   </schema>
 </schemalist>

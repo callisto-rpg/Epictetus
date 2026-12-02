@@ -163,6 +163,21 @@ export function buildTopBarPage(settings) {
     );
     page.add(buttonsGroup);
 
+    // Shell styling owns the glass, so this follows it, not the top bar.
+    const stylingGroup = new Adw.PreferencesGroup({title: _('Styling')});
+    bindEnabled(stylingGroup, 'shellstyle-enabled');
+    const menusRow = switchRow(
+        settings,
+        'shellstyle-glass-menus',
+        _('Apply glass effect to Menus'),
+        _(
+            'Applications, Places, the calendar and notifications, the system menu and every other shell menu. Needs glass workspaces (Overview).',
+        ),
+    );
+    bindEnabled(menusRow, 'shellstyle-glass-workspaces');
+    stylingGroup.add(menusRow);
+    page.add(stylingGroup);
+
     return page;
 }
 

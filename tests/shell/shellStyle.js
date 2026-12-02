@@ -8,9 +8,11 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Shell from 'gi://Shell';
+import St from 'gi://St';
 
 import {AppFolderDialog, FolderIcon} from 'resource:///org/gnome/shell/ui/appDisplay.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {PopupMenu} from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 import {
     GridSearchResults,
@@ -384,6 +386,48 @@ export async function run() {
     await waitFor(() => dockGlass().length > 0, 'shell styling on: dock glass back');
     settings.set_boolean('dock-enabled', false);
     settings.reset('dock-follow-overview-theme');
+
+    step('glass menus: shell menus and later menus get glass on opening');
+    const menuGlass = menu =>
+        findNamed(menu.actor, 'epictetus-glass').filter(p =>
+            p.get_parent().get_children().includes(menu.box),
+        );
+    const openMenu = async menu => {
+        menu.open(false);
+        await waitFor(() => menu.actor.mapped, 'menu shown');
+        await Scripting.sleep(100);
+    };
+    const {dateMenu, quickSettings} = Main.panel.statusArea;
+    for (const {menu} of [dateMenu, quickSettings]) {
+        await openMenu(menu);
+        assert(menuGlass(menu).length === 1, 'one glass panel behind the menu');
+        assert(menu.box.style?.includes('transparent'), 'menu theme background replaced');
+        await screenshot(menu === dateMenu.menu ? 'menu-date' : 'menu-quick');
+        menu.close(false);
+    }
+    const later = new PopupMenu(Main.panel.statusArea.quickSettings, 0.5, St.Side.TOP);
+    later.addAction('Item', () => {});
+    Main.uiGroup.add_child(later.actor);
+    await openMenu(later);
+    assert(menuGlass(later).length === 1, 'a menu made later gets glass');
+    later.close(false);
+    later.destroy();
+    settings.set_boolean('shellstyle-glass-menus', false);
+    await Scripting.sleep(100);
+    assert(menuGlass(dateMenu.menu).length === 0, 'menu glass removed');
+    assert(
+        dateMenu.menu.box.get_parent().child === dateMenu.menu.box,
+        'menu back in its bin',
+    );
+    assert(!dateMenu.menu.box.style?.includes('transparent'), 'menu background back');
+    await openMenu(dateMenu.menu);
+    assert(menuGlass(dateMenu.menu).length === 0, 'off: no glass on opening');
+    dateMenu.menu.close(false);
+    settings.reset('shellstyle-glass-menus');
+    await Scripting.sleep(100);
+    await openMenu(dateMenu.menu);
+    assert(menuGlass(dateMenu.menu).length === 1, 'on again: glass on opening');
+    dateMenu.menu.close(false);
 
     step('blur only');
     settings.set_boolean('shellstyle-glass-workspaces', false);
