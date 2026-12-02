@@ -108,15 +108,15 @@ const GlassEffect = GObject.registerClass(
 );
 
 /**
- * Allocates the whole box of the widget it sits in, padding included, from
- * a wrapper in the widget's content box (see wrapChild).
+ * Gives the wrapper (see wrapChild) the whole box of its bin, padding
+ * included, so the two share coordinates.
  */
-const FillOwner = GObject.registerClass(
-    class EpictetusFillOwner extends Clutter.Constraint {
-        /** @param {Clutter.Actor} owner */
-        constructor(owner) {
+const FillBin = GObject.registerClass(
+    class EpictetusFillBin extends Clutter.Constraint {
+        /** @param {St.Bin} bin */
+        constructor(bin) {
             super();
-            this._owner = owner;
+            this._bin = bin;
         }
 
         /**
@@ -124,15 +124,57 @@ const FillOwner = GObject.registerClass(
          * @param {Clutter.ActorBox} box
          */
         vfunc_update_allocation(actor, box) {
-            const wrapper = actor.get_parent()?.allocation;
-            const owner = this._owner.allocation;
-            if (wrapper)
-                box.init_rect(
-                    -wrapper.x1,
-                    -wrapper.y1,
-                    owner.get_width(),
-                    owner.get_height(),
-                );
+            const {allocation} = this._bin;
+            box.init_rect(0, 0, allocation.get_width(), allocation.get_height());
+        }
+    },
+);
+
+/**
+ * Lays out a bin's child in the bin's content box, as the bin would, and the
+ * panel over the whole box.
+ */
+const BinChildLayout = GObject.registerClass(
+    class EpictetusBinChildLayout extends Clutter.LayoutManager {
+        /**
+         * @param {St.Bin} bin
+         * @param {Clutter.Actor} child
+         */
+        constructor(bin, child) {
+            super();
+            this._bin = bin;
+            this._child = child;
+        }
+
+        /**
+         * @param {Clutter.Actor} container
+         * @param {number} forHeight
+         * @returns {[number, number]}
+         */
+        vfunc_get_preferred_width(container, forHeight) {
+            return this._child.get_preferred_width(forHeight);
+        }
+
+        /**
+         * @param {Clutter.Actor} container
+         * @param {number} forWidth
+         * @returns {[number, number]}
+         */
+        vfunc_get_preferred_height(container, forWidth) {
+            return this._child.get_preferred_height(forWidth);
+        }
+
+        /**
+         * @param {Clutter.Actor} container
+         * @param {Clutter.ActorBox} box
+         */
+        vfunc_allocate(container, box) {
+            const node = this._bin.peek_theme_node();
+            for (const actor of container.get_children()) {
+                if (actor === this._child && node)
+                    actor.allocate(node.get_content_box(box));
+                else actor.allocate(box);
+            }
         }
     },
 );
@@ -446,7 +488,6 @@ export class Glass {
         });
         if (!panel) return;
         unwrap = wrapChild(icon, panel.actor);
-        panel.actor.add_constraint(new FillOwner(icon));
         if (when !== 'always') panel.actor.opacity = 0;
         if (when !== 'hover') icon.style = transparent;
     }
@@ -630,8 +671,9 @@ function textureBox(x, y, width, height) {
 /**
  * An St.Bin has one child: a second one takes over its child property, which
  * turns null once that one is removed, and the shell reads it. The panel and
- * the bin's child share a wrapper instead, in the child's place and with its
- * expand and alignment.
+ * the bin's child share a wrapper instead, in the child's place. The wrapper
+ * covers the bin and lays the child out as the bin did, so the child keeps
+ * its allocation: the folder dialog tests clicks against its box's.
  *
  * @param {St.Bin} bin
  * @param {Clutter.Actor} panel
@@ -641,12 +683,11 @@ function wrapChild(bin, panel) {
     const child = /** @type {Clutter.Actor} */ (bin.child);
     const wrapper = new Clutter.Actor({
         name: 'epictetus-glass-wrapper',
-        layout_manager: new Clutter.BinLayout(),
+        layout_manager: new BinChildLayout(bin, child),
         x_expand: child.x_expand,
         y_expand: child.y_expand,
-        x_align: child.x_align,
-        y_align: child.y_align,
     });
+    wrapper.add_constraint(new FillBin(bin));
     // Moving the search entry would drop its key focus.
     const move = (/** @type {() => void} */ reparent) => {
         const focus = global.stage.key_focus;
