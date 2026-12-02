@@ -111,6 +111,7 @@ export class Dock {
     #clickMinimize = false;
     #peekMinimized = true;
     #doubleClickSpread = true;
+    #spreadBlurRadius = 0;
     /** @type {{app: Shell.App, time: number, minimized: Meta.Window[]} | null} */
     #lastClick = null;
     /** @type {WindowSpread | null} */
@@ -267,6 +268,8 @@ export class Dock {
      *   icon minimizes it
      * @param {boolean} options.doubleClickSpread - double-clicking an app
      *   with several windows spreads them
+     * @param {number} options.spreadBlurRadius - blur of the desktop behind
+     *   the spread, the glass workspaces' one
      * @param {boolean} options.peekMinimized - icons of apps with a
      *   minimized window peek out of a hidden dock
      * @param {boolean} options.tooltips - labels on hover
@@ -280,6 +283,7 @@ export class Dock {
         clickMinimize,
         peekMinimized,
         doubleClickSpread,
+        spreadBlurRadius,
         tooltips,
         names,
         size,
@@ -290,6 +294,7 @@ export class Dock {
         this.#clickMinimize = clickMinimize;
         this.#peekMinimized = peekMinimized;
         this.#doubleClickSpread = doubleClickSpread;
+        this.#spreadBlurRadius = spreadBlurRadius;
         this.#tooltips = tooltips;
         this.#names = names;
         this.#queueUpdate();
@@ -990,7 +995,12 @@ export class Dock {
         }
         for (const window of last.minimized) window.unminimize();
         this.#spread?.close();
-        this.#spread = new WindowSpread(windows);
+        // The dock is shown, as it was clicked: its resting top, without the slide.
+        const top = this.actor.get_transformed_position()[1] - this.actor.translation_y;
+        this.#spread = new WindowSpread(windows, {
+            bottom: top,
+            blurRadius: this.#spreadBlurRadius,
+        });
         return true;
     }
 
