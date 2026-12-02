@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 callisto-rpg
 
 import Clutter from 'gi://Clutter';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -10,12 +11,15 @@ import {SignalTracker} from '../../core/signalTracker.js';
 
 const FADE_TIME = 150;
 /** Space around and between the windows, in pixels. */
-const GAP = 32;
+const GAP = 16;
+/** The row of previews is at most this share of the monitor's width. */
+const MAX_WIDTH = 0.25;
+const BRIGHTNESS = 0.5;
 
 /**
- * Spreads some windows (an app's) in a grid over the primary monitor, like
- * the overview with only them. Click one to focus it; click elsewhere or
- * press Escape to leave.
+ * Small previews of some windows (an app's) in a centred row just above the
+ * dock, over the blurred and darkened desktop. Click one to focus it; click
+ * elsewhere or press Escape to leave.
  */
 export class WindowSpread {
     #signals = new SignalTracker();
@@ -23,8 +27,13 @@ export class WindowSpread {
     #grab = null;
     #closed = false;
 
-    /** @param {import('gi://Meta').default.Window[]} windows */
-    constructor(windows) {
+    /**
+     * @param {import('gi://Meta').default.Window[]} windows
+     * @param {object} params
+     * @param {number} params.bottom - stage y the row stays above (the dock's top)
+     * @param {number} params.blurRadius - blur of the desktop behind
+     */
+    constructor(windows, {bottom, blurRadius}) {
         const monitor = Main.layoutManager.primaryMonitor;
         this.actor = new St.Widget({
             style_class: 'epictetus-window-spread',
@@ -35,28 +44,40 @@ export class WindowSpread {
             height: monitor.height,
             opacity: 0,
         });
+        this.actor.add_effect(
+            new Shell.BlurEffect({
+                mode: Shell.BlurMode.BACKGROUND,
+                radius: blurRadius,
+                brightness: BRIGHTNESS,
+            }),
+        );
         Main.layoutManager.addTopChrome(this.actor);
 
-        const columns = Math.ceil(Math.sqrt(windows.length));
-        const rows = Math.ceil(windows.length / columns);
-        const cellWidth = (monitor.width - GAP) / columns - GAP;
-        const cellHeight = (monitor.height - GAP) / rows - GAP;
+        // One height for all, so the row is even; then shrink it to fit the width.
+        const frames = windows.map(w => w.get_frame_rect());
+        const rowWidth = monitor.width * MAX_WIDTH;
+        const ratios = frames.map(f => f.width / f.height);
+        const height = Math.min(
+            (rowWidth - GAP * (windows.length - 1)) / ratios.reduce((a, b) => a + b, 0),
+            Math.max(...frames.map(f => f.height)),
+        );
+        const totalWidth =
+            ratios.reduce((sum, r) => sum + r * height, 0) + GAP * (windows.length - 1);
+        let x = (monitor.width - totalWidth) / 2;
+        const y = Math.min(bottom - monitor.y, monitor.height) - GAP - height;
         windows.forEach((window, i) => {
             const source = window.get_compositor_private();
-            const frame = window.get_frame_rect();
-            const scale = Math.min(1, cellWidth / frame.width, cellHeight / frame.height);
+            const frame = frames[i];
+            const scale = height / frame.height;
             const width = frame.width * scale;
-            const height = frame.height * scale;
             const button = new St.Button({
                 style_class: 'epictetus-window-spread-window',
-                x: GAP + (i % columns) * (cellWidth + GAP) + (cellWidth - width) / 2,
-                y:
-                    GAP +
-                    Math.floor(i / columns) * (cellHeight + GAP) +
-                    (cellHeight - height) / 2,
+                x,
+                y,
                 width,
                 height,
             });
+            x += width + GAP;
             // The actor's buffer is larger than the frame (shadows, borders).
             const [bx, by] = [source.x - frame.x, source.y - frame.y];
             const clone = new Clutter.Clone({

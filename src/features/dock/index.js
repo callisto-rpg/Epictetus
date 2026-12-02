@@ -109,6 +109,7 @@ export default class DockFeature extends Feature {
                 'dock-tooltips',
                 'dock-workspace-names',
                 'dock-size',
+                'shellstyle-glass-blur-radius',
             ],
             () => this._syncOptions(),
         );
@@ -197,6 +198,7 @@ export default class DockFeature extends Feature {
             clickMinimize: this.settings.get_boolean('dock-click-minimize'),
             peekMinimized: this.settings.get_boolean('dock-peek-minimized'),
             doubleClickSpread: this.settings.get_boolean('dock-double-click-spread'),
+            spreadBlurRadius: this.settings.get_int('shellstyle-glass-blur-radius'),
             tooltips: this.settings.get_boolean('dock-tooltips'),
             names: this._names,
             size: this.settings.get_int('dock-size'),

@@ -470,6 +470,26 @@ export async function run() {
     await waitFor(() => spread(), 'spread shown');
     const clones = spread().get_children();
     assert(clones.length > 1, `one clone per window (${clones.length})`);
+    const previews = clones.map(c => c.get_transformed_extents());
+    const rowLeft = Math.min(...previews.map(r => r.get_x()));
+    const rowRight = Math.max(...previews.map(r => r.get_x() + r.get_width()));
+    assert(
+        rowRight - rowLeft <= primary().width * 0.25 + 1,
+        'previews within 25% of the width',
+    );
+    assert(
+        Math.abs(rowLeft + rowRight - 2 * primary().x - primary().width) < 2,
+        'previews centred',
+    );
+    assert(
+        new Set(previews.map(r => Math.round(r.get_y()))).size === 1,
+        'previews on one previews',
+    );
+    assert(
+        Math.max(...previews.map(r => r.get_y() + r.get_height())) <=
+            dock().get_transformed_position()[1],
+        'previews above the dock',
+    );
     const target = clones[0].get_child().get_first_child().source.meta_window;
     const [cx, cy] = clones[0].get_transformed_position();
     pointer.notify_absolute_motion(t(), cx + 10, cy + 10);

@@ -419,7 +419,7 @@
     <key name="dock-double-click-spread" type="b">
       <default>true</default>
       <summary>Double-click to overview an app's windows</summary>
-      <description>Double-clicking the icon of an app with several windows on the current workspace spreads only those windows, as in the overview.</description>
+      <description>Double-clicking the icon of an app with several windows on the current workspace shows small previews of those windows in a row above the dock, over the blurred and darkened desktop.</description>
     </key>
     <key name="dock-follow-overview-theme" type="b">
       <default>true</default>

@@ -25,7 +25,7 @@ export class PanelButton extends PanelMenu.Button {
      * @param {() => void} [params.action] - run on click instead of a menu
      */
     constructor({name, label, icon, action}) {
-        super(0, name, !!action);
+        super(0.5, name, !!action);
         this.add_style_class_name('epictetus-panel-button');
         this.add_child(
             icon ?? new St.Label({text: label, y_align: Clutter.ActorAlign.CENTER}),
