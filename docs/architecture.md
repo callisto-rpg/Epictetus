@@ -306,15 +306,15 @@ features/overview/
   `Main.overview.show()` if the overview is hidden, the action mode is NORMAL
   and the workspace has no window other than skip-taskbar or all-workspaces
   ones.
-- **Favourites row**: `DashIcon`s (no labels) of `AppFavorites`, rebuilt on
-  `changed`, in an `St.BoxLayout` child of the controls. The search entry
+- **Favourites row**: `DashIcon`s (no labels) of `AppFavorites`, at the dock's
+  icon size (48 px × `dock-size` %), rebuilt on `changed` and `dock-size`, in an `St.BoxLayout` child of the controls. The search entry
   stays the child of `_searchEntryBin` (shell styling wraps it in glass); the
   bin's `get_preferred_height` and `allocate` are overridden on the instance
   so it asks for the row's height too and allocates the row below the entry.
   Search results, app grid and workspaces move down with it.
 - **Smaller workspace**: `WorkspacesView._getFirstFitSingleWorkspaceBox` is
-  overridden so, on the primary monitor, the workspace is at most half the
-  view less the spacing (half of each neighbour shows), scaled with
+  overridden so, on the primary monitor, the workspace is at most 1.3 × (half
+  the view less the spacing), so part of each neighbour shows, scaled with
   `_overviewAdjustment` from 0 (desktop, full size) to 1 (window picker).
 
 ## Epictetus menu feature

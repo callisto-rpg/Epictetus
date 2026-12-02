@@ -148,7 +148,7 @@ export async function run() {
     await waitFor(() => !thumbnails().visible, 'thumbnails hidden with the feature on');
     await hideOverview();
 
-    step('favourites under the search entry, half of the next workspace shown');
+    step('favourites under the search entry, part of the next workspace shown');
     const controls = Main.overview._overview._controls;
     const favoritesRow = () =>
         controls.get_children().find(c => c.name === 'epictetus-overview-favorites');
@@ -165,11 +165,23 @@ export async function run() {
     const [, entryY] = Main.overview.searchEntry.get_transformed_position();
     const [, rowY] = row.get_transformed_position();
     assert(rowY >= entryY + Main.overview.searchEntry.height, 'row under the entry');
-    assert(workspaceShare() <= 0.5, `workspace at most half (${workspaceShare()})`);
+    const iconSize = Math.round((48 * settings.get_int('dock-size')) / 100);
+    assert(row.get_child_at_index(0).icon.iconSize === iconSize, 'dock-sized icons');
+    settings.set_int('dock-size', 150);
+    await Scripting.sleep(100);
+    assert(
+        favoritesRow().get_child_at_index(0).icon.iconSize === 72,
+        'icons follow dock-size',
+    );
+    settings.reset('dock-size');
+    assert(
+        workspaceShare() <= 0.65,
+        `workspace at most 1.3 × half (${workspaceShare()})`,
+    );
     settings.set_boolean('overview-enabled', false);
     await Scripting.sleep(100);
     assert(!favoritesRow(), 'row gone with the feature off');
-    assert(workspaceShare() > 0.5, `workspace back to size (${workspaceShare()})`);
+    assert(workspaceShare() > 0.65, `workspace back to size (${workspaceShare()})`);
     settings.set_boolean('overview-enabled', true);
     await Scripting.sleep(100);
     assert(favoritesRow(), 'row back with the feature on');

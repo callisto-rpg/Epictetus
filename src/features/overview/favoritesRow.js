@@ -9,8 +9,6 @@ import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import {DashIcon} from 'resource:///org/gnome/shell/ui/dash.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-const ICON_SIZE = 32;
-
 /**
  * The favourite apps as a row of icons under the overview's search entry.
  * The entry stays the search bin's child (shell styling wraps it in glass):
@@ -22,8 +20,11 @@ export class FavoritesRow {
     #row = null;
     #favorites = AppFavorites.getAppFavorites();
     #favoritesId = 0;
+    #iconSize;
 
-    constructor() {
+    /** @param {number} iconSize - the dock's app icon size */
+    constructor(iconSize) {
+        this.#iconSize = iconSize;
         const controls = Main.overview._overview._controls;
         const bin = controls._searchEntryBin;
         const row = new St.BoxLayout({name: 'epictetus-overview-favorites'});
@@ -75,12 +76,19 @@ export class FavoritesRow {
         bin.queue_relayout();
     }
 
+    /** @param {number} iconSize */
+    setIconSize(iconSize) {
+        if (iconSize === this.#iconSize) return;
+        this.#iconSize = iconSize;
+        this.#redisplay();
+    }
+
     #redisplay() {
         const row = /** @type {St.BoxLayout} */ (this.#row);
         row.destroy_all_children();
         for (const app of this.#favorites.getFavorites()) {
             const icon = new DashIcon(app);
-            icon.icon.setIconSize(ICON_SIZE);
+            icon.icon.setIconSize(this.#iconSize);
             row.add_child(icon);
         }
     }
