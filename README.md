@@ -7,14 +7,11 @@ This is an **opinionated** project: While every setting can be toggled on and of
 every feature is designed to work together to form a cohesive desktop intended for
 a specific work-flow.
 
-> Status: Working
-
 ## Features
 
-- **Top bar**: hidden on the desktop so windows get the full height, and
-  shown in the overview. A downwards three-finger swipe reveals it, with an
-  aditional swipe to open a menu. `Super`+`Z` or by pushing the pointer against
-  the top edge also works
+- **Top bar**: hidden on the desktop, shown in the overview. A downwards
+  three-finger swipe reveals it, with an additional swipe to open a menu.
+  `Super`+`Z` or by pushing the pointer against  the top edge also works.
 
 - **Epictetus menu**: an Applications menu with shortcuts and a couple useful
   features (such as force quit) and a Places menu where folders and ejectable
@@ -32,7 +29,7 @@ a specific work-flow.
 
 ## Look and feel
 
-The shell is rethopught to communicate the desktop better. Enable for a modern glass
+The shell is rethought to communicate the desktop better. Enable for a modern glass
 design or disable it to keep the default the GNOME look
 
 ## Install from source
@@ -49,11 +46,11 @@ Preferences: `make prefs`, or the Extensions app.
 
 Supports GNOME Shell 50. Will be added to GNOME Extensions soon.
 
+### Compatible Shell Extensions
+
 Compatibility with the following list of extensions is maintained as those are the
 ones I use. Notify me if there are issues with other extensions. I guarantee nothing
 but will try to help.
-
-### Compatible Shell Extensions
 
 - Caffeine
 - Clipboard indicator
