@@ -6,7 +6,8 @@
  * (shellstyle-blur), and workspaces become glass panels over it
  * (shellstyle-glass-workspaces), as can the app folders and the search
  * (shellstyle-glass-app-folders, shellstyle-glass-search) and the shell's
- * menus (shellstyle-glass-menus). The dock's workspace buttons can be glass
+ * menus (shellstyle-glass-menus) and window switchers
+ * (shellstyle-glass-switchers). The dock's workspace buttons can be glass
  * too (dock-follow-overview-theme). The shell can stay dark while apps are
  * light (shellstyle-dark).
  */
@@ -69,6 +70,11 @@ export default class ShellStyleFeature extends Feature {
         this.onSettingsChanged(['shellstyle-glass-menus'], () =>
             this.#glass?.setMenus(this.settings.get_boolean('shellstyle-glass-menus')),
         );
+        this.onSettingsChanged(['shellstyle-glass-switchers'], () =>
+            this.#glass?.setSwitchers(
+                this.settings.get_boolean('shellstyle-glass-switchers'),
+            ),
+        );
         this.onSettingsChanged(['shellstyle-glass-tint'], () =>
             this.#glass?.setTinted(this.settings.get_boolean('shellstyle-glass-tint')),
         );
@@ -114,6 +120,7 @@ export default class ShellStyleFeature extends Feature {
                 folders: this.settings.get_boolean('shellstyle-glass-app-folders'),
                 search: this.settings.get_boolean('shellstyle-glass-search'),
                 menus: this.settings.get_boolean('shellstyle-glass-menus'),
+                switchers: this.settings.get_boolean('shellstyle-glass-switchers'),
                 dock: this.settings.get_boolean('dock-follow-overview-theme'),
                 windows: this.settings.get_boolean('shellstyle-glass-windows'),
                 windowsRadius: this.settings.get_int('shellstyle-glass-blur-radius'),

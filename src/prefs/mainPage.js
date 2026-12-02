@@ -114,7 +114,7 @@ export function buildMainPage(prefs, settings) {
     const windowsRow = new Adw.SwitchRow({
         title: _('Windows behind the glass'),
         subtitle: _(
-            'The glass dock and menus blur the windows under them, not only the wallpaper. Uses more graphics power while a window under them changes.',
+            'The glass dock, menus and window switchers blur the windows under them, not only the wallpaper. Uses more graphics power while a window under them changes.',
         ),
     });
     settings.bind(
