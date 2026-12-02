@@ -128,6 +128,7 @@ export default class DockFeature extends Feature {
         const {dash} = Main.overview;
         dash.show();
         dash.queue_relayout();
+        dash._queueRedisplay();
         this._pressureEdge?.destroy();
         this._pressureEdge = null;
         this._overlap?.destroy();
@@ -151,6 +152,9 @@ export default class DockFeature extends Feature {
             const height = this._dock?.actor.height ?? 0;
             return [height, height];
         });
+        // Hidden, its icons are never styled and sizing them throws on each
+        // redisplay; that throw also breaks the shell's deferred-work timer.
+        this._injections.overrideMethod(dash, '_adjustIconSize', () => () => {});
         dash.hide();
         dash.queue_relayout();
     }

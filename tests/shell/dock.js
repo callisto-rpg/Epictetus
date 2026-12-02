@@ -523,6 +523,9 @@ export async function run() {
     pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
     await waitFor(() => !spread(), 'spread closed');
 
+    step('the hidden overview dash redisplays without throwing');
+    Main.overview.dash._redisplay();
+
     step('double-click off: no spread');
     settings.set_boolean('dock-double-click-spread', false);
     await Scripting.sleep(50);
