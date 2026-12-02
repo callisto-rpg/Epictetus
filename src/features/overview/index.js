@@ -4,9 +4,12 @@
 /*
  * Overview tweaks: open the overview at login, and whenever the active
  * workspace changes to one without windows. Optionally hide the workspace
- * thumbnails. Window captions never show.
+ * thumbnails. Window captions never show. The favourite apps sit under the
+ * search entry, and the workspace is small enough to show half of each
+ * neighbour.
  */
 
+import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
@@ -15,13 +18,18 @@ import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {WindowPreview} from 'resource:///org/gnome/shell/ui/windowPreview.js';
 import {ThumbnailsBox} from 'resource:///org/gnome/shell/ui/workspaceThumbnail.js';
+import {WorkspacesView} from 'resource:///org/gnome/shell/ui/workspacesView.js';
 
 import {Feature} from '../../core/feature.js';
+import {FavoritesRow} from './favoritesRow.js';
 
 export default class OverviewFeature extends Feature {
     #laterId = 0;
     #injections = new InjectionManager();
     #captionInjections = new InjectionManager();
+    #workspaceInjections = new InjectionManager();
+    /** @type {FavoritesRow | null} */
+    #favorites = null;
     /** The shell's own start-in-overview choice, while we override it. */
     #startInOverview = /** @type {boolean | null} */ (null);
 
@@ -41,6 +49,8 @@ export default class OverviewFeature extends Feature {
         );
         this.#syncThumbnails();
         this.#hideCaptions();
+        this.#favorites = new FavoritesRow();
+        this.#shrinkWorkspace();
         this.debug('enabled');
     }
 
@@ -59,6 +69,10 @@ export default class OverviewFeature extends Feature {
             preview._title.opacity = 255;
             preview._title.show();
         }
+        this.#favorites?.destroy();
+        this.#favorites = null;
+        this.#workspaceInjections.clear();
+        Main.overview._overview._controls._workspacesDisplay.queue_relayout();
         this.debug('disabled');
     }
 
@@ -111,6 +125,55 @@ export default class OverviewFeature extends Feature {
         );
         for (const preview of findAll(Main.layoutManager.overviewGroup, WindowPreview))
             hide(preview);
+    }
+
+    /**
+     * In the window picker, the primary monitor's workspace leaves half of
+     * the next one visible: its width (or height, with vertical workspaces)
+     * is half the view's less the spacing. Shrinks with the overview opening,
+     * so it still zooms out of the desktop.
+     */
+    #shrinkWorkspace() {
+        this.#workspaceInjections.overrideMethod(
+            WorkspacesView.prototype,
+            '_getFirstFitSingleWorkspaceBox',
+            original =>
+                /**
+                 * @this {any} a WorkspacesView
+                 * @param {any} box - a Clutter.ActorBox
+                 * @param {number} spacing
+                 * @param {boolean} vertical
+                 */
+                function (box, spacing, vertical) {
+                    const fit = original.call(this, box, spacing, vertical);
+                    if (this._monitorIndex !== Main.layoutManager.primaryIndex)
+                        return fit;
+                    const [width, height] = box.get_size();
+                    const [fitWidth, fitHeight] = fit.get_size();
+                    const [size, fitSize] = vertical
+                        ? [height, fitHeight]
+                        : [width, fitWidth];
+                    const small = Math.min(1, (size / 2 - spacing) / fitSize);
+                    const opened = Math.clamp(this._overviewAdjustment.value, 0, 1);
+                    const scale = 1 - (1 - small) * opened;
+                    if (scale >= 1) return fit;
+
+                    // The active workspace stays centred, its neighbours a spacing away.
+                    const offset = vertical ? fit.y1 : fit.x1;
+                    const start = vertical ? box.y1 : box.x1;
+                    const current =
+                        (start + (size - fitSize) / 2 - offset) / (fitSize + spacing);
+                    const [w, h] = [fitWidth * scale, fitHeight * scale];
+                    const step = (vertical ? h : w) + spacing;
+                    const x1 = vertical
+                        ? fit.x1 + (fitWidth - w) / 2
+                        : start + (width - w) / 2 - current * step;
+                    const y1 = vertical
+                        ? start + (height - h) / 2 - current * step
+                        : fit.y1 + (fitHeight - h) / 2;
+                    return new Clutter.ActorBox({x1, y1, x2: x1 + w, y2: y1 + h});
+                },
+        );
     }
 
     /** @returns {boolean} whether the startup animation has picked desktop or overview */
