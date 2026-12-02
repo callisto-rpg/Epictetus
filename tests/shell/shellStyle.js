@@ -5,6 +5,7 @@
 // Shell styling: the overview backdrop and glass workspaces. Set
 // EPICTETUS_SHOTS to a directory to save screenshots of the overview.
 
+import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Shell from 'gi://Shell';
@@ -70,6 +71,20 @@ function findAll(actor, klass) {
 }
 
 const overviewGroup = () => Main.layoutManager.overviewGroup;
+const t = () => GLib.get_monotonic_time();
+
+/**
+ * @param {any} pointer - a virtual pointer
+ * @param {number} x - stage position
+ * @param {number} y
+ */
+async function clickAt(pointer, x, y) {
+    pointer.notify_absolute_motion(t(), x, y);
+    await Scripting.sleep(100);
+    pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
+    pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
+    await Scripting.sleep(300);
+}
 const WRAPPER = 'epictetus-glass-wrapper';
 
 /**
@@ -158,6 +173,9 @@ export async function run() {
     const settings = ext.stateObj.getSettings();
     settings.set_boolean('debug-logging', true);
     if (Main.overview.visible) await hideOverview();
+    const pointer = Clutter.get_default_backend()
+        .get_default_seat()
+        .create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
     await Scripting.createTestWindow({width: 640, height: 400});
     await Scripting.waitTestWindows();
 
@@ -212,6 +230,15 @@ export async function run() {
     const dialog = folders()[0]._dialog;
     assert(glassOf(dialog.child)?.name === 'epictetus-glass', 'dialog glass');
     assert(dialog.child.child.get_last_child() === dialog._viewBox, 'dialog box wrapped');
+    // The dialog closes on a click outside its box, tested in its child's
+    // coordinates against the box's allocation.
+    const box = dialog._viewBox.get_transformed_extents();
+    await clickAt(
+        pointer,
+        box.get_x() + box.get_width() - 4,
+        box.get_y() + box.get_height() - 4,
+    );
+    assert(dialog._isOpen, 'a click inside the dialog keeps it open');
     await screenshot('folders-dialog');
     dialog.popdown();
     await Scripting.sleep(800);
