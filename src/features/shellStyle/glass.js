@@ -364,9 +364,15 @@ export class Glass {
         };
         const watch = (/** @type {Clutter.Actor} */ actor) => {
             if (actor.name !== 'epictetus-dock') return;
-            this.#dockSignals.connect(actor, 'child-added', (_dock, item) =>
+            const added = this.#dockSignals.connect(actor, 'child-added', (_dock, item) =>
                 attachItem(item),
             );
+            // A dock turned off and on is a new actor: forget the old one's
+            // handlers, which can't be disconnected once it is disposed.
+            const destroyed = this.#dockSignals.connect(actor, 'destroy', () => {
+                this.#dockSignals.disconnect(added);
+                this.#dockSignals.disconnect(destroyed);
+            });
             for (const item of actor.get_children()) attachItem(item);
         };
         this.#dockSignals.connect(
