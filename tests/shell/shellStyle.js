@@ -14,6 +14,7 @@ import St from 'gi://St';
 import {AppFolderDialog, FolderIcon} from 'resource:///org/gnome/shell/ui/appDisplay.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {PopupMenu} from 'resource:///org/gnome/shell/ui/popupMenu.js';
+import {QuickToggle} from 'resource:///org/gnome/shell/ui/quickSettings.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 import {
     GridSearchResults,
@@ -415,9 +416,18 @@ export async function run() {
     settings.reset('dock-follow-overview-theme');
 
     step('glass menus: shell menus and later menus get glass on opening');
+    // The menu's glass is first in its wrapper; a hover panel can follow.
     const menuGlass = menu =>
-        findNamed(menu.actor, 'epictetus-glass').filter(p =>
-            p.get_parent().get_children().includes(menu.box),
+        findNamed(menu.actor, 'epictetus-glass').filter(
+            p =>
+                p.get_parent().get_children().includes(menu.box) &&
+                p.get_parent().get_first_child() === p,
+        );
+    const hoverGlass = menu =>
+        findNamed(menu.actor, 'epictetus-glass').filter(
+            p =>
+                p.get_parent().get_children().includes(menu.box) &&
+                p.get_parent().get_first_child() !== p,
         );
     const openMenu = async menu => {
         menu.open(false);
@@ -455,6 +465,190 @@ export async function run() {
     await openMenu(dateMenu.menu);
     assert(menuGlass(dateMenu.menu).length === 1, 'on again: glass on opening');
     dateMenu.menu.close(false);
+
+    step('dark glass: system menu buttons and hovered menu items');
+    const qsMenu = quickSettings.menu;
+    const toggle = new QuickToggle({title: 'Test', toggleMode: true});
+    qsMenu.addItem(toggle);
+    await openMenu(qsMenu);
+    const toggleGlass = () => glassOf(toggle);
+    assert(toggleGlass(), 'a toggle added later gets dark glass on opening');
+    await Scripting.sleep(100);
+    assert(toggleGlass().opacity === 255, 'unchecked: dark glass shown');
+    assert(toggle.style?.includes('transparent'), 'unchecked: theme background replaced');
+    toggle.checked = true;
+    await waitFor(() => toggleGlass().opacity === 0, 'checked: dark glass hidden');
+    assert(!toggle.style?.includes('transparent'), 'checked: theme colour back');
+    toggle.checked = false;
+    await waitFor(() => toggleGlass().opacity === 255, 'unchecked again: dark glass');
+    const descendants = a => [a, ...a.get_children().flatMap(descendants)];
+    const roundButtons = descendants(qsMenu.box).filter(
+        b =>
+            b instanceof St.Button &&
+            b.has_style_class_name('icon-button') &&
+            !b.has_style_class_name('flat'),
+    );
+    assert(
+        roundButtons.some(b => glassOf(b)),
+        'round system buttons get dark glass',
+    );
+    await screenshot('dark-glass-quick');
+    qsMenu.close(false);
+
+    const hoverMenu = new PopupMenu(Main.panel.statusArea.dateMenu, 0.5, St.Side.TOP);
+    const first = hoverMenu.addAction('First', () => {});
+    hoverMenu.addAction('Second', () => {});
+    Main.uiGroup.add_child(hoverMenu.actor);
+    await openMenu(hoverMenu);
+    const [hoverPanel] = hoverGlass(hoverMenu);
+    assert(hoverPanel && hoverPanel.opacity === 0, 'a hidden hover panel in the menu');
+    first.active = true;
+    await waitFor(
+        () => hoverPanel.opacity === 255,
+        'hover panel shown on the active item',
+    );
+    const [hx, hy] = hoverPanel.get_transformed_position();
+    const [ix, iy] = first.get_transformed_position();
+    assert(
+        Math.abs(hx - ix) < 1 &&
+            Math.abs(hy - iy) < 1 &&
+            Math.abs(hoverPanel.width - first.width) < 1,
+        `hover panel on the item: ${hx},${hy} vs ${ix},${iy}`,
+    );
+    assert(first.style?.includes('transparent'), 'hovered item background replaced');
+    await screenshot('dark-glass-hover');
+    first.active = false;
+    await waitFor(() => hoverPanel.opacity === 0, 'hover panel hidden again');
+    assert(!first.style?.includes('transparent'), 'item background back');
+    hoverMenu.close(false);
+
+    settings.set_boolean('shellstyle-dark-glass', false);
+    await Scripting.sleep(200);
+    assert(!toggleGlass(), 'off: no toggle glass');
+    assert(!toggle.style?.includes('transparent'), 'off: toggle background back');
+    await openMenu(qsMenu);
+    assert(!toggleGlass(), 'off: no dark glass on opening');
+    qsMenu.close(false);
+    settings.reset('shellstyle-dark-glass');
+    await Scripting.sleep(200);
+    toggle.destroy();
+    hoverMenu.destroy();
+
+    step('windows behind the glass menus and dock');
+    await Scripting.createTestWindow({});
+    await Scripting.waitTestWindows();
+    await Scripting.sleep(300);
+    const windowsOf = panel =>
+        panel.get_children().find(c => c.name === 'epictetus-glass-windows');
+    const scene = () =>
+        Main.layoutManager.uiGroup
+            .get_children()
+            .find(c => c.name === 'epictetus-window-scene');
+    // The scene: wallpaper clones, then the window clones in stacking order.
+    const sceneWindows = () => scene().get_last_child().get_children();
+    const windowActors = global.get_window_actors();
+    assert(scene() && !scene().visible, 'a hidden window scene');
+    assert(
+        sceneWindows().length === windowActors.length &&
+            sceneWindows().every((c, i) => c.source === windowActors[i]),
+        'a clone of each window, in stacking order',
+    );
+    const [win] = windowActors;
+    const [winClone] = sceneWindows();
+    assert(
+        winClone.x === win.x && winClone.y === win.y && winClone.visible,
+        'window clone in place',
+    );
+    await openMenu(dateMenu.menu);
+    const [menuPanel] = menuGlass(dateMenu.menu);
+    const windows = windowsOf(menuPanel);
+    assert(windows?.get_first_child().source === scene(), 'clone of the scene');
+    assert(windows.clip_to_allocation && windows.visible, 'clipped and shown');
+    const [cx, cy] = windows.get_first_child().get_transformed_position();
+    assert(
+        Math.abs(cx) < 1 && Math.abs(cy) < 1,
+        `clone in place on screen, at ${cx},${cy}`,
+    );
+    const [px, py] = menuPanel.get_transformed_position();
+    const [lx, ly] = windows.get_transformed_position();
+    assert(lx < px && ly < py, 'layer reaches past the panel for the blur');
+    assert(
+        menuPanel
+            .get_children()
+            .filter(c => c instanceof Clutter.Clone)
+            .every(c => !c.visible),
+        'wallpaper clones not painted under the windows',
+    );
+    await screenshot('menu-windows');
+    settings.set_boolean('shellstyle-glass-windows', false);
+    await Scripting.sleep(100);
+    assert(!windowsOf(menuPanel), 'off: windows layer removed');
+    assert(
+        menuPanel.get_children().every(c => c.visible),
+        'off: wallpaper clones back',
+    );
+    settings.reset('shellstyle-glass-windows');
+    await Scripting.sleep(100);
+    assert(windowsOf(menuPanel), 'on again: windows layer');
+    dateMenu.menu.close(false);
+    // The scene was made again with the option.
+    const cloneOf = () => sceneWindows().find(c => c.source === win);
+    win.meta_window.minimize();
+    await waitFor(() => !cloneOf().visible, 'minimized window clone hidden');
+    win.meta_window.unminimize();
+    await waitFor(() => cloneOf().visible, 'restored window clone shown');
+    settings.set_boolean('dock-enabled', true);
+    await waitFor(() => dockGlass().length > 0, 'dock glass');
+    await Scripting.sleep(100);
+    assert(
+        dockGlass().every(p => windowsOf(p)),
+        'dock panels show the windows',
+    );
+    await showOverview();
+    assert(
+        dockGlass().every(p => !windowsOf(p).visible),
+        'overview: windows faded out',
+    );
+    await hideOverview();
+    await Scripting.sleep(100);
+    assert(
+        dockGlass().every(p => windowsOf(p).visible),
+        'desktop: windows back',
+    );
+    settings.set_boolean('dock-enabled', false);
+    await Scripting.destroyTestWindows();
+    await waitFor(() => sceneWindows().length === 0, 'closed window clone removed');
+
+    step('dark shell style while apps are light');
+    const iface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
+    const stylesheet = () =>
+        St.ThemeContext.get_for_stage(global.stage)
+            .get_theme()
+            .default_stylesheet.get_basename();
+    iface.set_string('color-scheme', 'prefer-light');
+    await Scripting.sleep(200);
+    assert(Main.getStyleVariant() === 'light', 'shell variant is light');
+    assert(stylesheet().endsWith('-dark.css'), `dark stylesheet, got ${stylesheet()}`);
+    assert(
+        St.ThemeContext.get_for_stage(global.stage)
+            .get_theme()
+            .get_custom_stylesheets()
+            .some(f => f.get_path()?.includes(UUID)),
+        'extension stylesheet kept',
+    );
+    settings.set_boolean('shellstyle-dark', false);
+    await Scripting.sleep(200);
+    assert(!stylesheet().endsWith('-dark.css'), 'off: light stylesheet back');
+    settings.reset('shellstyle-dark');
+    await Scripting.sleep(200);
+    assert(stylesheet().endsWith('-dark.css'), 'on again: dark stylesheet');
+    settings.set_boolean('shellstyle-enabled', false);
+    await Scripting.sleep(200);
+    assert(!stylesheet().endsWith('-dark.css'), 'feature off: light stylesheet back');
+    settings.set_boolean('shellstyle-enabled', true);
+    await Scripting.sleep(200);
+    iface.reset('color-scheme');
+    await Scripting.sleep(200);
 
     step('blur only');
     settings.set_boolean('shellstyle-glass-workspaces', false);
@@ -507,6 +701,12 @@ export async function run() {
     await Scripting.sleep(200);
     await showOverview();
     assert(backdrop().length === 0 && panels().length === 0, 'final: all removed');
+    assert(
+        !Main.layoutManager.uiGroup
+            .get_children()
+            .some(c => c.name === 'epictetus-window-scene'),
+        'final: window scene removed',
+    );
     assert(wallpapersRestored(), 'final: wallpapers shown');
     await hideOverview();
     step('ALL PASSED');

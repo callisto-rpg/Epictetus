@@ -176,6 +176,26 @@ export function buildTopBarPage(settings) {
     );
     bindEnabled(menusRow, 'shellstyle-glass-workspaces');
     stylingGroup.add(menusRow);
+    const darkGlassRow = switchRow(
+        settings,
+        'shellstyle-dark-glass',
+        _('Dark glass'),
+        _(
+            'Hovered menu items and search results, and the system menu’s buttons, are glass at 70% black, with the same edge. Needs glass workspaces (Overview).',
+        ),
+    );
+    bindEnabled(darkGlassRow, 'shellstyle-glass-workspaces');
+    stylingGroup.add(darkGlassRow);
+    stylingGroup.add(
+        switchRow(
+            settings,
+            'shellstyle-dark',
+            _('Dark style for the shell'),
+            _(
+                'Menus, the dock and the rest of the shell stay dark when the light style is chosen. Apps keep the light style.',
+            ),
+        ),
+    );
     page.add(stylingGroup);
 
     return page;

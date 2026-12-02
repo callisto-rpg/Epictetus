@@ -333,7 +333,18 @@ features/shellStyle/
                the backdrop and frost, optionally in app folder tiles and the
                folder dialog, and in the dock's workspace buttons and hovered app tiles
                (dock-follow-overview-theme, always fully frosted); GlassEffect
-               shader for shape, tint, edge
+               shader for shape, tint, edge. Dark glass (shellstyle-dark-glass):
+               the same panel shaded 70% black, untinted, on hovered search results,
+               unchecked system menu buttons (QuickSettingsItem, scanned on each open)
+               and one panel per glass menu following its active item (ItemBox)
+  windowScene.js WindowScene (shellstyle-glass-windows): a hidden actor in uiGroup
+               with the wallpaper and a clone of each window actor, in stacking order
+               and position; the dock and menu glass panels clone it into a clipped,
+               blurred layer, faded out as the overview opens
+  darkTheme.js DarkTheme (shellstyle-dark): replaces the light St.Theme with one
+               built on the session's -dark.css, with the same extension and
+               user theme stylesheets; redone on each ThemeContext::changed,
+               Main.loadTheme() on destroy. Apps keep the system colour scheme.
 ```
 
 - The backdrop is a `Meta.BackgroundGroup` + `BackgroundManager` per monitor;
@@ -343,7 +354,12 @@ features/shellStyle/
   stays put. The transform is read on `stage::prepare-frame` while the overview
   is shown, and only applied when it changed.
 - Glass strength and radius follow the overview controls' state (clamped to
-  1), so the app grid's workspace previews are glass too.
+  1), so the app grid's workspace previews are glass too. That state stays at
+  1 once the overview is hidden after startup: read it only while
+  `Main.overview.visible`.
+- `global.window_group` can't be cloned: Mutter culls it against the stage in
+  a clone paint, so the clone paints nothing, and the background under
+  windows is culled too. Window actors clone fine, so WindowScene clones each.
 
 ## Tests
 
