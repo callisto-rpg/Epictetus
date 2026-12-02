@@ -411,6 +411,11 @@
       <summary>Show the app grid button on an empty workspace</summary>
       <description>The dock shows a button that opens the app grid while the active workspace has no windows.</description>
     </key>
+    <key name="dock-super-tab" type="b">
+      <default>true</default>
+      <summary>Super+Tab switches apps in the dock</summary>
+      <description>Super+Tab (the switch-applications shortcut held with Super) shows every workspace's apps in the dock; Tab and the arrow keys move between them, releasing Super switches to the selected one. Other switch-applications shortcuts, such as Alt+Tab, keep the shell's switcher.</description>
+    </key>
     <key name="dock-click-minimize" type="b">
       <default>false</default>
       <summary>Minimize the focused app on click</summary>

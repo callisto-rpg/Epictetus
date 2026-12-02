@@ -92,6 +92,9 @@ const Separator = GObject.registerClass(
  * Dragging an app icon reorders the icons, or, dropped on a workspace,
  * sends the app's windows there.
  *
+ * Expanded (see setExpanded), the dock shows the apps of every workspace
+ * and no workspace grids.
+ *
  * The dock only places itself; DockFeature slides it (`translation_y`).
  */
 export class Dock {
@@ -128,6 +131,7 @@ export class Dock {
     /** @type {Meta.Workspace | null} */
     #active = null;
     #scale = 1;
+    #expanded = false;
     #flights = new IconFlights(ICON_SIZE);
     /** @type {St.Widget} */
     #separatorLeft;
@@ -336,6 +340,25 @@ export class Dock {
         return Math.round(ICON_SIZE * this.#scale);
     }
 
+    /**
+     * Shows every workspace's apps as if they were on the active one, for
+     * the Super+Tab switcher (see switcher.js).
+     *
+     * @param {boolean} expanded
+     */
+    setExpanded(expanded) {
+        if (expanded === this.#expanded || this.#destroyed) return;
+        this.#expanded = expanded;
+        this.#flights.finish();
+        this.#update(this.#canAnimate);
+    }
+
+    /** @returns {{app: Shell.App, item: Dash.DashItemContainer}[]} in their place */
+    get appItems() {
+        const appOf = new Map([...this.#items].map(([app, item]) => [item, app]));
+        return this.#shownItems.map(item => ({app: appOf.get(item), item}));
+    }
+
     /** @param {boolean} affectsStruts */
     setStrut(affectsStruts) {
         if (affectsStruts === this.#affectsStruts) return;
@@ -372,13 +395,41 @@ export class Dock {
     }
 
     /**
+     * @param {Meta.Workspace} active
+     * @returns {Meta.Window[]} the windows whose apps are in the middle:
+     *   the active workspace's, or every workspace's while expanded
+     */
+    #shownWindows(active) {
+        if (!this.#expanded) return this.#windowsOf(active);
+        const workspaceManager = global.workspace_manager;
+        const windows = new Set();
+        for (let i = 0; i < workspaceManager.n_workspaces; i++) {
+            for (const window of this.#windowsOf(
+                workspaceManager.get_workspace_by_index(i),
+            ))
+                windows.add(window);
+        }
+        return [...windows].sort(
+            (a, b) => a.get_stable_sequence() - b.get_stable_sequence(),
+        );
+    }
+
+    /**
      * @param {Meta.Workspace} workspace
      * @returns {Shell.App[]} in the dragged order, then of their first window
      */
     #appsOf(workspace) {
+        return this.#appsIn(this.#windowsOf(workspace));
+    }
+
+    /**
+     * @param {Meta.Window[]} windows - oldest first
+     * @returns {Shell.App[]} in the dragged order, then of their first window
+     */
+    #appsIn(windows) {
         const tracker = Shell.WindowTracker.get_default();
         const apps = [];
-        for (const window of this.#windowsOf(workspace)) {
+        for (const window of windows) {
             const app = tracker.get_window_app(window);
             if (app && !apps.includes(app)) apps.push(app);
         }
@@ -493,7 +544,8 @@ export class Dock {
         this.#active = active;
         this.#order = this.#order.filter(app => app.state !== Shell.AppState.STOPPED);
         const tracker = Shell.WindowTracker.get_default();
-        const apps = this.#appsOf(active);
+        const shownWindows = this.#shownWindows(active);
+        const apps = this.#appsIn(shownWindows);
         /** @type {Set<Shell.App>} */
         const urgent = new Set();
         this.#attentionSignals.disconnectAll();
@@ -532,7 +584,7 @@ export class Dock {
         });
 
         const windowCounts = new Map();
-        for (const window of this.#windowsOf(active)) {
+        for (const window of shownWindows) {
             const app = tracker.get_window_app(window);
             if (app) windowCounts.set(app, (windowCounts.get(app) ?? 0) + 1);
         }
@@ -551,7 +603,7 @@ export class Dock {
         );
         this.#syncPeek(active, urgent);
 
-        const appGrid = this.#appGridButton && !apps.length;
+        const appGrid = this.#appGridButton && !apps.length && !this.#expanded;
         if (appGrid && !this.#appGrid) {
             this.#appGrid = this.#createAppGrid();
             this.actor.add_child(this.#appGrid);
@@ -569,10 +621,12 @@ export class Dock {
         const n = workspaceManager.n_workspaces;
         const newButtons =
             (this.#newWorkspaceButtons || this.#drag !== null) &&
-            Meta.prefs_get_dynamic_workspaces();
+            Meta.prefs_get_dynamic_workspaces() &&
+            !this.#expanded;
         for (let i = 0; i < n; i++) {
             const workspace = workspaceManager.get_workspace_by_index(i);
-            if (workspace === active) continue;
+            // Expanded, the grids' apps are all in the middle.
+            if (workspace === active || this.#expanded) continue;
             const workspaceApps = this.#appsOf(workspace);
             // The shell keeps one empty workspace last: the right "+".
             const isNew =

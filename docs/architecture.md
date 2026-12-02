@@ -161,7 +161,16 @@ features/dock/
   attention.js      AttentionAnimator + bounce/wiggle curves (unit-tested)
   runningDots.js    RunningDots: a theme dot per window (up to 4) under an icon,
                     in whole device pixels
+  switcher.js       DockSwitcher (dock-super-tab): Super+Tab expands the dock to
+                    every workspace's apps (Dock.setExpanded) and moves a
+                    :selected icon under a modal grab until the modifier is up
 ```
+
+- Super+Tab: DockFeature replaces the shell's handler of `switch-applications`
+  and `switch-applications-backward` (`Main.wm.setCustomKeybindingHandler`)
+  and hands bindings without Super, or a fullscreen monitor, to
+  `Main.wm._startSwitcher`. Putting a bound `_startSwitcher` back restores the
+  shell's handler.
 
 - The dock is an `St.BoxLayout` chrome actor (`trackFullscreen: true`). A
   `Clutter.Constraint` puts its box at the bottom centre of the primary
