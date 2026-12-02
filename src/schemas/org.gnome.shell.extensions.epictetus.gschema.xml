@@ -372,6 +372,11 @@
       <summary>When the dock is shown</summary>
       <description>“always”: always shown, windows stay above it. “autohide”: hidden until the pointer pushes against the bottom edge. “dodge”: hidden while a window overlaps it.</description>
     </key>
+    <key name="dock-peek-minimized" type="b">
+      <default>true</default>
+      <summary>Peek minimized apps</summary>
+      <description>While the dock is hidden, the top of the icon of each app with a minimized window shows at the bottom edge. Clicking it restores that app’s minimized windows.</description>
+    </key>
     <key name="dock-size" type="i">
       <range min="50" max="150"/>
       <default>100</default>
@@ -410,6 +415,11 @@
       <default>false</default>
       <summary>Minimize the focused app on click</summary>
       <description>Clicking the icon of the app whose window has focus minimizes that app’s windows on the current workspace.</description>
+    </key>
+    <key name="dock-double-click-spread" type="b">
+      <default>true</default>
+      <summary>Double-click to overview an app's windows</summary>
+      <description>Double-clicking the icon of an app with several windows on the current workspace spreads only those windows, as in the overview.</description>
     </key>
     <key name="dock-follow-overview-theme" type="b">
       <default>true</default>

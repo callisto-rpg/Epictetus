@@ -42,14 +42,23 @@ export function buildDockPage(settings) {
             ],
         ),
     );
-    visibilityGroup.add(sizeRow(settings));
-    page.add(visibilityGroup);
-
     const switchRow = (key, title, subtitle) => {
         const row = new Adw.SwitchRow({title, subtitle});
         settings.bind(key, row, 'active', Gio.SettingsBindFlags.DEFAULT);
         return row;
     };
+    visibilityGroup.add(
+        switchRow(
+            'dock-peek-minimized',
+            _('Peek Minimized Apps'),
+            _(
+                'The top of a minimized app’s icon shows while the dock is hidden. ' +
+                    'Click it to restore the app’s windows.',
+            ),
+        ),
+    );
+    visibilityGroup.add(sizeRow(settings));
+    page.add(visibilityGroup);
 
     const workspacesGroup = new Adw.PreferencesGroup({title: _('Workspaces')});
     bindEnabled(workspacesGroup);
@@ -86,6 +95,13 @@ export function buildDockPage(settings) {
             'dock-click-minimize',
             _('Click to minimize'),
             _('Clicking the icon of the focused app minimizes its windows.'),
+        ),
+    );
+    iconsGroup.add(
+        switchRow(
+            'dock-double-click-spread',
+            _('Double-click to overview apps with multiple windows'),
+            _('Spreads only that app’s windows. Click one to focus it.'),
         ),
     );
     page.add(iconsGroup);

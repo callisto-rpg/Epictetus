@@ -110,3 +110,11 @@
     padding: 3px;
     min-height: auto;
 }
+
+.epictetus-window-spread {
+    background-color: rgba(0, 0, 0, 0.6);
+}
+
+.epictetus-window-spread-window:hover {
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.6);
+}
