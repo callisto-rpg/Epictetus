@@ -372,6 +372,11 @@
       <summary>When the dock is shown</summary>
       <description>“always”: always shown, windows stay above it. “autohide”: hidden until the pointer pushes against the bottom edge. “dodge”: hidden while a window overlaps it.</description>
     </key>
+    <key name="dock-peek-minimized" type="b">
+      <default>true</default>
+      <summary>Peek minimized apps</summary>
+      <description>While the dock is hidden, the top of the icon of each app with a minimized window shows at the bottom edge. Clicking it restores that app’s minimized windows.</description>
+    </key>
     <key name="dock-size" type="i">
       <range min="50" max="150"/>
       <default>100</default>

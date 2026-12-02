@@ -104,6 +104,7 @@ export default class DockFeature extends Feature {
                 'dock-new-workspace-buttons',
                 'dock-app-grid-button',
                 'dock-click-minimize',
+                'dock-peek-minimized',
                 'dock-tooltips',
                 'dock-workspace-names',
                 'dock-size',
@@ -193,6 +194,7 @@ export default class DockFeature extends Feature {
             newWorkspaceButtons: this.settings.get_boolean('dock-new-workspace-buttons'),
             appGridButton: this.settings.get_boolean('dock-app-grid-button'),
             clickMinimize: this.settings.get_boolean('dock-click-minimize'),
+            peekMinimized: this.settings.get_boolean('dock-peek-minimized'),
             tooltips: this.settings.get_boolean('dock-tooltips'),
             names: this._names,
             size: this.settings.get_int('dock-size'),
@@ -292,7 +294,9 @@ export default class DockFeature extends Feature {
         // Without a strut a window can cover the whole monitor; direct
         // scanout would then skip painting the dock over it.
         this._setUnredirect(
-            always || this._inOverview || !(shown || dock.attentionActive),
+            always ||
+                this._inOverview ||
+                !(shown || dock.attentionActive || dock.peekActive),
         );
     }
 

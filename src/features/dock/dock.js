@@ -18,6 +18,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {SignalTracker} from '../../core/signalTracker.js';
 import {AttentionAnimator} from './attention.js';
 import {IconFlights, stageRect} from './iconFlights.js';
+import {PeekingIcons} from './peek.js';
 import {RunningDots} from './runningDots.js';
 import {WorkspaceGrid} from './workspaceGrid.js';
 import {WorkspaceMenu} from './workspaceMenu.js';
@@ -107,6 +108,9 @@ export class Dock {
     /** @type {WeakMap<Dash.DashItemContainer, RunningDots>} */
     #dots = new WeakMap();
     #clickMinimize = false;
+    #peekMinimized = true;
+    /** @type {WeakSet<AppDisplay.AppIcon>} peeking when the pointer came onto them */
+    #peekEntered = new WeakSet();
     #menuManager;
     #newWorkspaceButtons = true;
     #tooltips = false;
@@ -135,6 +139,8 @@ export class Dock {
     #onResize;
     /** @type {AttentionAnimator} */
     #attention;
+    /** @type {PeekingIcons} */
+    #peek;
 
     /**
      * @param {object} callbacks
@@ -161,6 +167,7 @@ export class Dock {
             trackFullscreen: true,
         });
         this.#attention = new AttentionAnimator(this.actor);
+        this.#peek = new PeekingIcons(this.actor);
         [this.#separatorLeft, this.#separatorRight] = ['left', 'right'].map(side => {
             const separator = new Separator({
                 style_class: `epictetus-dock-separator epictetus-dock-separator-${side}`,
@@ -174,6 +181,7 @@ export class Dock {
 
         this.#signals.connect(this.actor, 'notify::size', () => {
             this.#updateClip();
+            this.#peek.update();
             this.#onResize();
         });
         this.#signals.connect(this.actor, 'notify::translation-y', () =>
@@ -232,6 +240,11 @@ export class Dock {
         return this.#attention.active;
     }
 
+    /** @returns {boolean} icons of minimized apps peek out of a hidden dock */
+    get peekActive() {
+        return this.#peek.active;
+    }
+
     /** @param {import('./attention.js').AttentionStyle} style */
     setAttentionStyle(style) {
         const wasActive = this.#attention.active;
@@ -246,6 +259,8 @@ export class Dock {
      *   empty workspace
      * @param {boolean} options.clickMinimize - clicking the focused app's
      *   icon minimizes it
+     * @param {boolean} options.peekMinimized - icons of apps with a
+     *   minimized window peek out of a hidden dock
      * @param {boolean} options.tooltips - labels on hover
      * @param {import('./workspaceNames.js').WorkspaceNames | null} options.names -
      *   workspace names, which can then be edited by a right click
@@ -255,6 +270,7 @@ export class Dock {
         newWorkspaceButtons,
         appGridButton,
         clickMinimize,
+        peekMinimized,
         tooltips,
         names,
         size,
@@ -263,6 +279,7 @@ export class Dock {
         this.#newWorkspaceButtons = newWorkspaceButtons;
         this.#appGridButton = appGridButton;
         this.#clickMinimize = clickMinimize;
+        this.#peekMinimized = peekMinimized;
         this.#tooltips = tooltips;
         this.#names = names;
         this.#queueUpdate();
@@ -279,6 +296,7 @@ export class Dock {
         this.#flights.finish();
         this.#flights = new IconFlights(this.#iconSize);
         this.#syncAttention(new Set());
+        this.#peek.setIcons([]);
         for (const item of this.#items.values()) item.destroy();
         this.#items.clear();
         for (const {item} of this.#grids.values()) item.destroy();
@@ -474,6 +492,7 @@ export class Dock {
         // Stop animating icons before they go away.
         if (replaceItems) this.#syncAttention(new Set());
         else this.#syncAttention(urgent);
+        this.#peek.setIcons([]);
 
         for (const [app, item] of this.#items) {
             if (apps.includes(app) && !replaceItems) continue;
@@ -501,6 +520,7 @@ export class Dock {
         this.#minimizeSignals.disconnectAll();
         for (const window of this.#windowsOf(active)) {
             this.#minimizeSignals.connect(window, 'notify::minimized', () => {
+                if (this.#peekMinimized) this.#queueUpdate();
                 const item = this.#items.get(tracker.get_window_app(window));
                 if (!window.minimized || !item) return;
                 window.set_icon_geometry(new Mtk.Rectangle(stageRect(item)));
@@ -509,6 +529,7 @@ export class Dock {
         apps.forEach((app, i) =>
             this.#dots.get(items[i])?.setCount(windowCounts.get(app) ?? 0),
         );
+        this.#syncPeek(active, urgent);
 
         const appGrid = this.#appGridButton && !apps.length;
         if (appGrid && !this.#appGrid) {
@@ -721,6 +742,34 @@ export class Dock {
     }
 
     /**
+     * @param {Meta.Workspace} workspace
+     * @param {Set<Shell.App>} urgent - these move for attention instead
+     */
+    #syncPeek(workspace, urgent) {
+        const wasActive = this.#peek.active;
+        const icons = [];
+        if (this.#peekMinimized) {
+            for (const [app, item] of this.#items) {
+                if (!urgent.has(app) && this.#minimizedWindows(app, workspace).length)
+                    icons.push(item.child);
+            }
+        }
+        this.#peek.setIcons(icons);
+        if (this.#peek.active !== wasActive) this.#onChange();
+    }
+
+    /**
+     * @param {Shell.App} app
+     * @param {Meta.Workspace} workspace
+     * @returns {Meta.Window[]}
+     */
+    #minimizedWindows(app, workspace) {
+        return app
+            .get_windows()
+            .filter(w => w.minimized && w.located_on_workspace(workspace));
+    }
+
+    /**
      * @param {Shell.App} app
      * @returns {Dash.DashItemContainer}
      */
@@ -753,8 +802,15 @@ export class Dock {
         // AppIcon's vfunc_clicked calls activate().
         const activate = icon.activate.bind(icon);
         icon.activate = button => {
+            if (this.#unminimizeOnClick(app, icon, button)) return;
             if (!this.#minimizeOnClick(app, button)) activate(button);
         };
+        // Hovering a peeking icon reveals the dock, so remember it peeked.
+        icon.connect('notify::hover', () => {
+            if (!icon.hover) this.#peekEntered.delete(icon);
+            else if (this.#peek.has(icon) && this.actor.translation_y > 0)
+                this.#peekEntered.add(icon);
+        });
         let menuOpen = false;
         const setMenuOpen = opened => {
             if (opened === menuOpen) return;
@@ -890,6 +946,26 @@ export class Dock {
 
     /**
      * @param {Shell.App} app
+     * @param {AppDisplay.AppIcon} icon
+     * @param {number} button
+     * @returns {boolean} whether a peeking icon restored the app's windows
+     */
+    #unminimizeOnClick(app, icon, button) {
+        if (button !== Clutter.BUTTON_PRIMARY || !this.#peekEntered.has(icon))
+            return false;
+        this.#peekEntered.delete(icon);
+        const windows = this.#minimizedWindows(
+            app,
+            global.workspace_manager.get_active_workspace(),
+        );
+        if (!windows.length) return false;
+        for (const window of windows) window.unminimize();
+        Main.activateWindow(windows.at(-1));
+        return true;
+    }
+
+    /**
+     * @param {Shell.App} app
      * @param {number} button
      * @returns {boolean} whether the app's windows were minimized
      */
@@ -939,6 +1015,7 @@ export class Dock {
         this.#endDrag();
         this.#flights.finish();
         this.#attention.destroy();
+        this.#peek.destroy();
         this.#attentionSignals.disconnectAll();
         this.#minimizeSignals.disconnectAll();
         this.#workspaceSignals.disconnectAll();

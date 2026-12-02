@@ -307,8 +307,31 @@ export async function run() {
     pointer.notify_absolute_motion(t(), m.x + 100, m.y + 300);
     await waitFor(hidden, 'hidden after the delay', 3000);
 
-    step('attention, hidden dock: the icon bounces out of the edge');
+    step('peek: the icon of a minimized app tops out of a hidden dock');
     const icon = () => items()[0].child;
+    window.minimize();
+    const edge = m.y + m.height;
+    const peekTop = () => icon().icon._iconBin.get_transformed_position()[1];
+    await waitFor(() => peekTop() < edge && peekTop() > edge - 30, 'icon peeks');
+    assert(hidden(), 'dock itself stays hidden');
+    const [px, py] = icon().icon._iconBin.get_transformed_position();
+    pointer.notify_absolute_motion(t(), px + 10, py + 3);
+    await Scripting.sleep(100);
+    pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
+    pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
+    await waitFor(() => !window.minimized, 'click restores the window');
+    pointer.notify_absolute_motion(t(), m.x + 100, m.y + 300);
+    await waitFor(() => hidden() && icon().translation_y === 0, 'icon back in the dock');
+
+    step('peek off: no icon shows');
+    settings.set_boolean('dock-peek-minimized', false);
+    window.minimize();
+    await Scripting.sleep(300);
+    assert(icon().translation_y === 0, 'icon stays in the hidden dock');
+    settings.reset('dock-peek-minimized');
+    window.unminimize();
+
+    step('attention, hidden dock: the icon bounces out of the edge');
     window.minimize();
     window.set_demands_attention();
     await waitFor(() => icon().translation_y < -dock().height, 'icon pops out', 3000);
