@@ -70,11 +70,13 @@ EpictetusPreferences.fillPreferencesWindow(window)
                                    GetExtensionInfo); sensitive ← corners-enabled
            (prefs/choiceRow.js):  combo row for string keys with <choices>
   Overview (prefs/overviewPage.js): at login, on an empty workspace;
-                                   sensitive ← overview-enabled.
-                                   Epictetus Shell Styling group: blur, glass
-                                   switches, blur level / darken sliders,
-                                   tint and app grid glass switches;
-                                   sensitive ← shellstyle-enabled
+                                   sensitive ← overview-enabled
+  Theme    (prefs/themePage.js):   every shellstyle-* option (blur, darken, glass
+                                   and its blur level, tint, app grid, search,
+                                   menus, dark glass, dark shell, windows behind
+                                   the glass); sensitive ← shellstyle-enabled.
+                                   Dock group: dock-follow-overview-theme;
+                                   sensitive ← dock-enabled
   Top bar  > Epictetus Menu group:  panelmenu-* rows, logo file chooser
                                    (Gtk.FileDialog); sensitive ← panelmenu-enabled
 ```
