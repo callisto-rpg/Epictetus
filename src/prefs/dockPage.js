@@ -76,16 +76,6 @@ export function buildDockPage(settings) {
             _('In place of the app icons while the workspace has no windows.'),
         ),
     );
-    workspacesGroup.add(
-        switchRow(
-            'dock-follow-overview-theme',
-            _('Follow overview theme'),
-            _(
-                'Workspace buttons and hovered icons are glass, like the overview’s Glass Workspaces. ' +
-                    'Needs Shell styling with Glass Workspaces.',
-            ),
-        ),
-    );
     page.add(workspacesGroup);
 
     const iconsGroup = new Adw.PreferencesGroup({title: _('App Icons')});

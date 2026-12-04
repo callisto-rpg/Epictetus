@@ -38,7 +38,8 @@ export class FavoritesRow {
         const bin = controls._searchEntryBin;
         const row = new St.BoxLayout({name: 'epictetus-overview-favorites'});
         this.#row = row;
-        controls.add_child(row);
+        // Under the workspaces, like the entry: the zooming desktop covers it.
+        controls.insert_child_above(row, bin);
         // The search entry falls from the top at login; the row falls with it.
         bin.bind_property(
             'translation-y',

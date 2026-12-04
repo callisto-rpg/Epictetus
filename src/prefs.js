@@ -7,6 +7,7 @@ import {buildCornersPage} from './prefs/cornersPage.js';
 import {buildDockPage} from './prefs/dockPage.js';
 import {buildMainPage} from './prefs/mainPage.js';
 import {buildOverviewPage} from './prefs/overviewPage.js';
+import {buildThemePage} from './prefs/themePage.js';
 import {buildTopBarPage} from './prefs/topBarPage.js';
 
 export default class EpictetusPreferences extends ExtensionPreferences {
@@ -23,5 +24,6 @@ export default class EpictetusPreferences extends ExtensionPreferences {
         window.add(buildDockPage(settings));
         window.add(buildCornersPage(settings));
         window.add(buildOverviewPage(settings));
+        window.add(buildThemePage(settings));
     }
 }

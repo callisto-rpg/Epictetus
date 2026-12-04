@@ -110,28 +110,6 @@ export function buildMainPage(prefs, settings) {
     featuresGroup.add(resetRow(settings));
     page.add(featuresGroup);
 
-    const performanceGroup = new Adw.PreferencesGroup({title: _('Performance')});
-    const windowsRow = new Adw.SwitchRow({
-        title: _('Windows behind the glass'),
-        subtitle: _(
-            'The glass dock and menus blur the windows under them, not only the wallpaper. Uses more graphics power while a window under them changes.',
-        ),
-    });
-    settings.bind(
-        'shellstyle-glass-windows',
-        windowsRow,
-        'active',
-        Gio.SettingsBindFlags.DEFAULT,
-    );
-    settings.bind(
-        'shellstyle-enabled',
-        windowsRow,
-        'sensitive',
-        Gio.SettingsBindFlags.GET,
-    );
-    performanceGroup.add(windowsRow);
-    page.add(performanceGroup);
-
     const debugGroup = new Adw.PreferencesGroup({title: _('Troubleshooting')});
     const debugRow = new Adw.SwitchRow({
         title: _('Debug logging'),

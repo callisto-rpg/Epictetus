@@ -162,6 +162,11 @@ export async function run() {
     const favorites = AppFavorites.getAppFavorites().getFavorites();
     assert(favorites.length > 0, 'favourites to show');
     assert(row.get_n_children() === favorites.length, 'one icon per favourite');
+    const children = controls.get_children();
+    assert(
+        children.indexOf(row) < children.indexOf(controls._workspacesDisplay),
+        'row under the workspaces, revealed by the zooming desktop',
+    );
     const [, entryY] = Main.overview.searchEntry.get_transformed_position();
     const [, rowY] = row.get_transformed_position();
     assert(rowY >= entryY + Main.overview.searchEntry.height, 'row under the entry');
