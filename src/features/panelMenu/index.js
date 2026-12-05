@@ -8,16 +8,20 @@
  * favourites and app tools, places), which can be turned off; clicking
  * opens the overview, the app grid or the file manager. While the
  * Applications menu is shown, it holds the background apps instead of
- * Quick Settings.
+ * Quick Settings, and holding Super opens it with each shortcut's number.
+ * Super+0 starts Force Quit.
  *
  * Inspired by Logo Menu (logomenu@aryan_k); see CREDITS.md.
  */
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {ApplicationsMenu} from './applicationsMenu.js';
@@ -25,6 +29,8 @@ import {Feature} from '../../core/feature.js';
 import {PanelButton} from './panelButton.js';
 import {PlacesMenu} from './placesMenu.js';
 import {QuickSettingsBackgroundApps} from './backgroundApps.js';
+import {SelectionWindow} from './selection.js';
+import {SuperHold} from './superHold.js';
 import {WindowsMenu} from './windowsMenu.js';
 import {runAction} from '../corners/actions.js';
 
@@ -37,7 +43,11 @@ const KEYS = Object.freeze([
     'panelmenu-places',
     'panelmenu-places-menu',
     'panelmenu-places-links',
+    'panelmenu-super-force-quit',
 ]);
+
+/** Holds Super+0, bound while panelmenu-super-force-quit is on. */
+const FORCE_QUIT_SHORTCUT = 'panelmenu-force-quit-shortcut';
 
 export default class PanelMenuFeature extends Feature {
     /** @type {PanelButton[]} */
@@ -46,6 +56,11 @@ export default class PanelMenuFeature extends Feature {
     _menus = [];
     /** @type {QuickSettingsBackgroundApps | null} */
     _backgroundApps = null;
+    /** @type {SelectionWindow | null} */
+    _forceQuit = null;
+    /** @type {SuperHold | null} */
+    _superHold = null;
+    _shortcutBound = false;
 
     enable() {
         this._backgroundApps = new QuickSettingsBackgroundApps();
@@ -56,12 +71,18 @@ export default class PanelMenuFeature extends Feature {
 
     disable() {
         this._clear();
+        this._forceQuit?.stop();
+        this._forceQuit = null;
         this._backgroundApps?.restore();
         this._backgroundApps = null;
         this.debug('disabled');
     }
 
     _clear() {
+        this._superHold?.destroy();
+        this._superHold = null;
+        if (this._shortcutBound) Main.wm.removeKeybinding(FORCE_QUIT_SHORTCUT);
+        this._shortcutBound = false;
         for (const menu of this._menus) menu.destroy();
         for (const button of this._buttons) button.destroy();
         this._menus = [];
@@ -88,6 +109,9 @@ export default class PanelMenuFeature extends Feature {
             if (menu) this._menus.push(new WindowsMenu(button.menu));
         }
 
+        const superZero = s.get_boolean('panelmenu-super-force-quit');
+        if (superZero) this._bindForceQuit();
+
         const appsMenu =
             s.get_boolean('panelmenu-applications') &&
             s.get_boolean('panelmenu-applications-menu');
@@ -98,7 +122,14 @@ export default class PanelMenuFeature extends Feature {
                 action: () => runAction('app-grid'),
                 menu: appsMenu,
             });
-            if (appsMenu) this._menus.push(new ApplicationsMenu(button.menu));
+            if (appsMenu) {
+                const menu = new ApplicationsMenu(button.menu, {
+                    onForceQuit: () => this._startForceQuit(),
+                    superZero,
+                });
+                this._menus.push(menu);
+                this._followSuperHold(button.menu, menu);
+            }
         }
         if (appsMenu) this._backgroundApps.hide();
         else this._backgroundApps.restore();
@@ -117,6 +148,51 @@ export default class PanelMenuFeature extends Feature {
                 );
         }
         this.debug(`buttons: ${this._buttons.length}`);
+    }
+
+    /**
+     * Holding Super opens the Applications menu with the shortcut numbers;
+     * releasing it closes the menu again, if the hold opened it.
+     *
+     * @param {import('resource:///org/gnome/shell/ui/popupMenu.js').PopupMenu} popup
+     * @param {ApplicationsMenu} menu
+     */
+    _followSuperHold(popup, menu) {
+        let opened = false;
+        this._superHold = new SuperHold({
+            onHold: () => {
+                opened = !popup.isOpen;
+                if (opened) popup.open(BoxPointer.PopupAnimation.FULL);
+                menu.showNumbers(true);
+                this.debug('Super held');
+            },
+            onRelease: () => {
+                if (opened) popup.close(BoxPointer.PopupAnimation.FULL);
+                else menu.showNumbers(false);
+                opened = false;
+            },
+        });
+    }
+
+    _bindForceQuit() {
+        const action = Main.wm.addKeybinding(
+            FORCE_QUIT_SHORTCUT,
+            this.settings,
+            Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
+            Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW | Shell.ActionMode.POPUP,
+            () => {
+                Main.panel.menuManager.activeMenu?.close();
+                this._startForceQuit();
+            },
+        );
+        this._shortcutBound = action !== Meta.KeyBindingAction.NONE;
+        if (!this._shortcutBound)
+            this.logger.warn(`${this.name}: Super+0 is taken; Force Quit is not bound`);
+    }
+
+    _startForceQuit() {
+        this._forceQuit?.stop();
+        this._forceQuit = new SelectionWindow();
     }
 
     /**

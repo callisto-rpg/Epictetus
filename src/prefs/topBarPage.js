@@ -231,6 +231,16 @@ function buildMenuGroup(settings) {
         _('Show Applications Menu'),
         _('Hover for favourites and app tools.'),
     );
+    group.add(
+        switchRow(
+            settings,
+            'panelmenu-super-force-quit',
+            _('Activate “force quit” on Super+0'),
+            _(
+                'Hold Super to see the Applications menu with Super+1 to Super+9 on the favourites, and Super+0 on Force Quit.',
+            ),
+        ),
+    );
 
     group.add(
         switchRow(

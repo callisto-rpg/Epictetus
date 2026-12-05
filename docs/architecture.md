@@ -333,6 +333,7 @@ features/panelMenu/
   placesMenu.js       two columns: bookmarks + MountMenuItems | quick links + More…
   placesLinks.js      recent (recently-used.xbel) or starred files (tinysparql)
   selection.js        SelectionWindow: force quit pick (MIT, from Logo Menu)
+  superHold.js        SuperHold: Super held alone, from the keymap's state-changed
 icons/EpictetusLogo.svg  default logo
 ```
 
@@ -351,6 +352,21 @@ icons/EpictetusLogo.svg  default logo
 - A menu with no visible item doesn't open, so Places starts with "No
   Bookmarks" until the asynchronous read finishes, and the Overview menu is
   filled once before its first open.
+- Super held (`SuperHold`): windows keep the keyboard, so the shell sees
+  no key events. The seat keymap's `state-changed` fires on modifier changes
+  and `global.get_pointer()` gives the modifiers. After 500 ms with only
+  Super (MOD4) down and no button, the Applications menu opens with number
+  badges. A shell shortcut in the meantime (`filter-keybinding` on
+  `global.window_manager`) or a window grab cancels the hold. Releasing
+  Super after a hold would toggle the overview, so the next `overlay-key`
+  is filtered: that handler runs after the shell's own, so only for
+  bindings the shell lets through.
+- The badges are `St.Label`s attached to the favourite's grid cell (the grid
+  aligns them over its top right corner). With the menu's grab the shell's
+  `switch-to-application-N` is blocked, so the menu handles Super+1…9 itself.
+  `Super`+`0` is a keybinding (`panelmenu-force-quit-shortcut`) allowed in
+  POPUP mode too, so it works with any menu open. Force Quit belongs to the
+  feature, not the menu, so it works without the Applications menu.
 - Overview menu: windows not skipping the taskbar, in stable-sequence order,
   grouped by workspace with a `PopupSeparatorMenuItem` between non-empty
   groups; windows on all workspaces come last. Activating one calls

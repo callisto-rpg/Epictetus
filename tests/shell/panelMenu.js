@@ -8,6 +8,7 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
+import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
@@ -269,6 +270,122 @@ export async function run() {
     assert(labels(menu).at(-1) === 'More…', `last item: ${labels(menu)}`);
     menu.close(false);
     settings.reset('panelmenu-places-links');
+    await Scripting.sleep(200);
+
+    step('holding Super opens Applications with numbers 1–9 and 0');
+    const pressKey = (keyval, state) => keyboard.notify_keyval(t(), keyval, state);
+    const {PRESSED, RELEASED} = Clutter.KeyState;
+    const appsPopup = button('epictetus-applications').menu;
+    /**
+     * @param {PopupMenu.PopupMenu} [popup]
+     * @returns {string[]} the visible number badges, menu order
+     */
+    const numbers = (popup = appsPopup) => {
+        const shown = [];
+        const walk = actor => {
+            if (!actor.visible) return;
+            if (actor.has_style_class_name?.('epictetus-shortcut-number'))
+                shown.push(actor.text);
+            actor.get_children().forEach(walk);
+        };
+        walk(popup.box);
+        return shown;
+    };
+    const favoriteCount = AppFavorites.getAppFavorites().getFavorites().length;
+    assert(favoriteCount > 0, 'some favourites');
+    const expected = [
+        ...Array.from({length: Math.min(favoriteCount, 9)}, (_, i) => `${i + 1}`),
+        '0',
+    ].join();
+    pressKey(Clutter.KEY_Super_L, PRESSED);
+    await waitFor(() => appsPopup.isOpen, 'menu opened by holding Super');
+    await waitFor(() => numbers().join() === expected, `numbers: ${numbers()}`);
+
+    step('releasing Super closes it, without the overview');
+    pressKey(Clutter.KEY_Super_L, RELEASED);
+    await waitFor(() => !appsPopup.isOpen, 'menu closed on release');
+    await Scripting.sleep(300);
+    assert(!Main.overview.visible, 'no overview after a hold');
+    assert(numbers().length === 0, 'numbers hidden');
+
+    step('a tap on Super still toggles the overview');
+    pressKey(Clutter.KEY_Super_L, PRESSED);
+    await Scripting.sleep(100);
+    pressKey(Clutter.KEY_Super_L, RELEASED);
+    await waitFor(() => Main.overview.visible, 'overview on tap');
+    assert(!appsPopup.isOpen, 'no menu on tap');
+    await hideOverview();
+
+    step('Super+1 while held opens the first favourite');
+    const first = AppFavorites.getAppFavorites().getFavorites()[0];
+    let activated = false;
+    first.activate = () => (activated = true);
+    pressKey(Clutter.KEY_Super_L, PRESSED);
+    await waitFor(() => appsPopup.isOpen, 'menu held open');
+    pressKey(Clutter.KEY_1, PRESSED);
+    pressKey(Clutter.KEY_1, RELEASED);
+    await waitFor(() => activated && !appsPopup.isOpen, 'favourite 1 activated');
+    pressKey(Clutter.KEY_Super_L, RELEASED);
+    delete first.activate;
+    await Scripting.sleep(300);
+    assert(!Main.overview.visible, 'no overview after Super+1');
+
+    step('Super+0 starts Force Quit, held or not');
+    const superZero = () => {
+        pressKey(Clutter.KEY_Super_L, PRESSED);
+        pressKey(Clutter.KEY_0, PRESSED);
+        pressKey(Clutter.KEY_0, RELEASED);
+        pressKey(Clutter.KEY_Super_L, RELEASED);
+    };
+    const stopSelecting = async () => {
+        pressKey(Clutter.KEY_Escape, PRESSED);
+        pressKey(Clutter.KEY_Escape, RELEASED);
+        await waitFor(() => !selecting() && Main.modalCount === 0, 'selection ended');
+    };
+    superZero();
+    await waitFor(selecting, 'Force Quit from Super+0');
+    await stopSelecting();
+    pressKey(Clutter.KEY_Super_L, PRESSED);
+    await waitFor(() => appsPopup.isOpen, 'menu held open');
+    pressKey(Clutter.KEY_0, PRESSED);
+    pressKey(Clutter.KEY_0, RELEASED);
+    await waitFor(
+        () => selecting() && !appsPopup.isOpen,
+        'Force Quit from the held menu',
+    );
+    pressKey(Clutter.KEY_Super_L, RELEASED);
+    await stopSelecting();
+
+    step('option off: no 0, Super+0 does nothing');
+    settings.set_boolean('panelmenu-super-force-quit', false);
+    await Scripting.sleep(200);
+    const offPopup = button('epictetus-applications').menu;
+    pressKey(Clutter.KEY_Super_L, PRESSED);
+    await waitFor(() => offPopup.isOpen, 'menu held open');
+    const shownOff = () => numbers(offPopup);
+    await waitFor(() => shownOff().length > 0, 'numbers shown');
+    assert(!shownOff().includes('0'), `no 0: ${shownOff()}`);
+    pressKey(Clutter.KEY_Super_L, RELEASED);
+    await waitFor(() => !offPopup.isOpen, 'closed');
+    superZero();
+    await Scripting.sleep(300);
+    assert(!selecting(), 'no Force Quit with the option off');
+    settings.reset('panelmenu-super-force-quit');
+    await Scripting.sleep(200);
+
+    step('no Applications menu: holding Super opens nothing');
+    settings.set_boolean('panelmenu-applications-menu', false);
+    await Scripting.sleep(200);
+    pressKey(Clutter.KEY_Super_L, PRESSED);
+    await Scripting.sleep(800);
+    assert(!Main.panel.menuManager.activeMenu, 'no menu open');
+    pressKey(Clutter.KEY_Super_L, RELEASED);
+    await Scripting.sleep(300);
+    if (Main.overview.visible) await hideOverview();
+    superZero();
+    await waitFor(selecting, 'Super+0 still starts Force Quit');
+    await stopSelecting();
+    settings.reset('panelmenu-applications-menu');
     await Scripting.sleep(200);
 
     step('Overview menu: no windows');

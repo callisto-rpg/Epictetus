@@ -118,6 +118,16 @@
       <summary>Show the Places menu</summary>
       <description>Hovering the Places button shows bookmarks, removable devices and quick links.</description>
     </key>
+    <key name="panelmenu-super-force-quit" type="b">
+      <default>true</default>
+      <summary>Super+0 starts Force Quit</summary>
+      <description>Holding Super opens the Applications menu with a number on each of the first 9 favourites (Super+1 to Super+9) and 0 on Force Quit.</description>
+    </key>
+    <key name="panelmenu-force-quit-shortcut" type="as">
+      <default><![CDATA[['<Super>0']]]></default>
+      <summary>Force Quit shortcut</summary>
+      <description>Bound while panelmenu-super-force-quit is on.</description>
+    </key>
     <key name="panelmenu-places-links" type="s">
       <choices>
         <choice value="recent"/>

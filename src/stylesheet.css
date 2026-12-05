@@ -103,6 +103,18 @@
     background-color: rgba(128, 128, 128, 0.25);
 }
 
+/* Super held: the number that opens a favourite, or 0 for Force Quit. */
+.epictetus-shortcut-number {
+    min-width: 1.4em;
+    padding: 1px 4px;
+    border-radius: 999px;
+    background-color: rgba(0, 0, 0, 0.75);
+    color: white;
+    font-size: 0.9em;
+    font-weight: bold;
+    text-align: center;
+}
+
 /* As wide as the Applications menu (its favourites grid). */
 .epictetus-places-menu {
     width: 360px;

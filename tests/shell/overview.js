@@ -163,8 +163,10 @@ export async function run() {
         return view.getActiveWorkspace().allocation.get_width() / view.width;
     };
     const entryY = () => Main.overview.searchEntry.get_transformed_position()[1];
+    // The menu's grid also holds the hidden Super+number badges.
+    const buttons = grid => grid.get_children().filter(c => c.visible);
     const iconPositions = grid =>
-        grid.get_children().map(b => b.get_transformed_position().join(','));
+        buttons(grid).map(b => b.get_transformed_position().join(','));
     settings.set_boolean('panelmenu-enabled', true);
     await waitFor(
         () => Main.panel.statusArea['epictetus-applications'],
@@ -214,7 +216,7 @@ export async function run() {
         `icons exactly under the menu's (${menuPositions} vs ${closedPositions})`,
     );
     assert(
-        menuGrid.get_children().every((b, i) => {
+        buttons(menuGrid).every((b, i) => {
             const [w, h] = b.get_transformed_size();
             const [ow, oh] = grid.get_child_at_index(i).get_transformed_size();
             return w === ow && h === oh;
