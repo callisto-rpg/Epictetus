@@ -46,7 +46,7 @@ const PRESETS = Object.freeze({
         'topbar-hover-menus': ['b', false],
         'dock-new-workspace-buttons': ['b', true],
         'dock-visibility': ['s', 'always'],
-        'dock-size': ['i', 150],
+        'dock-size': ['i', 200],
         'dock-tooltips': ['b', true],
         'dock-workspace-names': ['b', true],
     }),

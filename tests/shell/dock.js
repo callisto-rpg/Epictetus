@@ -559,6 +559,8 @@ export async function run() {
     assert(dock().height < defaultHeight, 'smaller dock');
     await assertSize(150, 72, 34);
     assert(dock().height > defaultHeight, 'larger dock');
+    await assertSize(250, 120, 54);
+    assert(dock().height > defaultHeight, 'largest dock');
     await assertSize(100, 48, 24);
     assert(dock().height === defaultHeight, 'default height back');
 

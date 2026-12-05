@@ -392,7 +392,7 @@
       <description>While the dock is hidden, the top of the icon of each app with a minimized window shows at the bottom edge. Clicking it restores that app’s minimized windows.</description>
     </key>
     <key name="dock-size" type="i">
-      <range min="50" max="150"/>
+      <range min="50" max="250"/>
       <default>100</default>
       <summary>Dock size</summary>
       <description>Percent of the default size: app icons, workspace grids and the dock's height.</description>
