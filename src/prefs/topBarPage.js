@@ -155,6 +155,7 @@ export function buildTopBarPage(settings) {
 
     const buttonsGroup = new Adw.PreferencesGroup({title: _('Buttons')});
     bindEnabled(buttonsGroup);
+    buttonsGroup.add(heightRow(settings));
     buttonsGroup.add(
         switchRow(
             settings,
@@ -337,4 +338,38 @@ function addMenuRow(group, settings, buttonKey, menuKey, title, subtitle) {
     const row = switchRow(settings, menuKey, title, subtitle);
     settings.bind(buttonKey, row, 'sensitive', Gio.SettingsBindFlags.GET);
     group.add(row);
+}
+
+/**
+ * @param {Gio.Settings} settings
+ * @returns {Adw.ActionRow}
+ */
+function heightRow(settings) {
+    const scale = new Gtk.Scale({
+        adjustment: new Gtk.Adjustment({
+            lower: 100,
+            upper: 250,
+            step_increment: 5,
+            page_increment: 10,
+        }),
+        digits: 0,
+        round_digits: 0,
+        draw_value: true,
+        value_pos: Gtk.PositionType.LEFT,
+        hexpand: true,
+        width_request: 220,
+        valign: Gtk.Align.CENTER,
+    });
+    settings.bind(
+        'topbar-height',
+        scale.adjustment,
+        'value',
+        Gio.SettingsBindFlags.DEFAULT,
+    );
+    const row = new Adw.ActionRow({
+        title: _('Increase panel height'),
+        subtitle: _('In percent of the default height.'),
+    });
+    row.add_suffix(scale);
+    return row;
 }

@@ -42,6 +42,7 @@ const PRESETS = Object.freeze({
     }),
     television: Object.freeze({
         'topbar-autohide': ['b', false],
+        'topbar-height': ['i', 200],
         'topbar-gesture-enabled': ['b', false],
         'topbar-hover-menus': ['b', false],
         'dock-new-workspace-buttons': ['b', true],

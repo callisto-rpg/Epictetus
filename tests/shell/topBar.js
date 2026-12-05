@@ -543,6 +543,29 @@ export async function run() {
     settings.reset('topbar-autohide');
     mouse.notify_absolute_motion(now(), primary().x + 1, primary().y + 300);
 
+    step('panel height: a percent of the theme height, restored when off');
+    const themeHeight = Main.panel.height;
+    settings.set_int('topbar-height', 200);
+    await waitFor(
+        () => Math.abs(Main.panel.height - 2 * themeHeight) <= 1,
+        `twice the height (${Main.panel.height}, theme ${themeHeight})`,
+    );
+    settings.set_int('topbar-height', 150);
+    await waitFor(
+        () => Math.abs(Main.panel.height - 1.5 * themeHeight) <= 1,
+        `one and a half (${Main.panel.height})`,
+    );
+    settings.set_boolean('topbar-enabled', false);
+    await waitFor(() => Main.panel.height === themeHeight, 'feature off: theme height');
+    assert(!Main.panel.style, 'no style left');
+    settings.set_boolean('topbar-enabled', true);
+    await waitFor(
+        () => Math.abs(Main.panel.height - 1.5 * themeHeight) <= 1,
+        'feature on: height back',
+    );
+    settings.reset('topbar-height');
+    await waitFor(() => Main.panel.height === themeHeight, 'reset: theme height');
+
     settings.set_boolean('topbar-enabled', false);
     await waitFor(shown, 'final: feature off');
     await assertDesktopRestored('final');

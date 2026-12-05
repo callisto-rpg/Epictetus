@@ -65,6 +65,12 @@
       <summary>Open top bar menus on hover</summary>
       <description>The shell's menus and those added by extensions open when their button is hovered.</description>
     </key>
+    <key name="topbar-height" type="i">
+      <range min="100" max="250"/>
+      <default>100</default>
+      <summary>Top bar height</summary>
+      <description>Percent of the theme's top bar height.</description>
+    </key>
     <key name="topbar-hide-workspace-switcher" type="b">
       <default>true</default>
       <summary>Hide the workspace switcher button</summary>

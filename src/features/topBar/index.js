@@ -86,6 +86,8 @@ export default class TopBarFeature extends Feature {
     _injections = null;
     /** @type {MenuHover | null} */
     _menuHover = null;
+    /** Main.panel.style holds our height. */
+    _heightSet = false;
 
     enable() {
         this.onSettingsChanged(['topbar-autohide'], () => this._syncAutohide());
@@ -174,6 +176,13 @@ export default class TopBarFeature extends Feature {
         this.onSettingsChanged(['topbar-hover-menus'], () => this._syncMenuHover());
         this._syncMenuHover();
 
+        this.onSettingsChanged(['topbar-height'], () => this._syncHeight());
+        // The theme's height is in em: follow theme and font changes.
+        this.signals.connect(St.ThemeContext.get_for_stage(global.stage), 'changed', () =>
+            this._syncHeight(),
+        );
+        this._syncHeight();
+
         this.onSettingsChanged(['topbar-hide-delay'], () => {
             if (this._panel)
                 this._panel.hideDelay = this.settings.get_double('topbar-hide-delay');
@@ -182,6 +191,8 @@ export default class TopBarFeature extends Feature {
     }
 
     disable() {
+        if (this._heightSet) Main.panel.style = null;
+        this._heightSet = false;
         this._menuHover?.destroy();
         this._menuHover = null;
         this._workspaceSwitcher()?.show();
@@ -214,6 +225,18 @@ export default class TopBarFeature extends Feature {
         const hide = this.settings.get_boolean('topbar-hide-workspace-switcher');
         const switcher = this._workspaceSwitcher();
         if (switcher) switcher.visible = !hide;
+    }
+
+    /** Scales the theme's panel height by topbar-height percent. */
+    _syncHeight() {
+        const scale = this.settings.get_int('topbar-height') / 100;
+        if (this._heightSet) Main.panel.style = null;
+        this._heightSet = false;
+        if (scale === 1) return;
+        const height = Main.panel.get_theme_node().get_height();
+        if (height <= 0) return;
+        Main.panel.style = `height: ${Math.round(height * scale)}px;`;
+        this._heightSet = true;
     }
 
     _syncMenuHover() {
