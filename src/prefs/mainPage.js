@@ -37,11 +37,14 @@ const PRESETS = Object.freeze({
     laptop: Object.freeze({}),
     desktop: Object.freeze({
         'topbar-gesture-enabled': ['b', false],
+        'dock-new-workspace-buttons': ['b', true],
         'dock-tooltips': ['b', true],
     }),
     television: Object.freeze({
+        'topbar-autohide': ['b', false],
         'topbar-gesture-enabled': ['b', false],
         'topbar-hover-menus': ['b', false],
+        'dock-new-workspace-buttons': ['b', true],
         'dock-visibility': ['s', 'always'],
         'dock-size': ['i', 150],
         'dock-tooltips': ['b', true],
