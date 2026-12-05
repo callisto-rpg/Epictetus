@@ -2,13 +2,14 @@
 // SPDX-FileCopyrightText: 2026 callisto-rpg
 //
 // Automation script for gnome-shell-test-tool (run with `make test-shell`).
-// The Epictetus menu: overview, Applications and Places buttons.
+// The Epictetus menu: overview, Applications and Places buttons and menus.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 
 const UUID = 'Epictetus@Callisto-RPG';
@@ -269,6 +270,68 @@ export async function run() {
     menu.close(false);
     settings.reset('panelmenu-places-links');
     await Scripting.sleep(200);
+
+    step('Overview menu: no windows');
+    menu = await openMenu('epictetus-overview');
+    assert(labels(menu).join() === 'No Open Windows', `items: ${labels(menu)}`);
+    menu.close(false);
+
+    step('Overview menu: windows by workspace, a separator between');
+    new Gio.Settings({schema_id: 'org.gnome.mutter'}).set_boolean(
+        'dynamic-workspaces',
+        true,
+    );
+    for (let i = 0; i < 2; i++) await Scripting.createTestWindow({});
+    await Scripting.waitTestWindows();
+    const windows = global
+        .get_window_actors()
+        .map(a => a.meta_window)
+        .filter(w => !w.is_skip_taskbar())
+        .sort((a, b) => a.get_stable_sequence() - b.get_stable_sequence());
+    assert(windows.length === 2, `two test windows (${windows.length})`);
+    windows[0].change_workspace_by_index(1, true);
+    await Scripting.waitLeisure();
+    menu = await openMenu('epictetus-overview');
+    const items = menu._getMenuItems();
+    const kinds = items
+        .map(i => (i instanceof PopupMenu.PopupSeparatorMenuItem ? '|' : 'W'))
+        .join('');
+    assert(kinds === 'W|W', `items: ${kinds}`);
+    assert(
+        items[0].label.text === windows[1].get_title(),
+        `workspace 1 first: ${labels(menu)}`,
+    );
+    assert(items[0]._icon.gicon, 'an icon');
+
+    step('activating a window goes to its workspace');
+    items[2].activate(Clutter.get_current_event());
+    await waitFor(
+        () => global.workspace_manager.get_active_workspace_index() === 1,
+        'workspace 2 active',
+    );
+    await waitFor(() => global.display.focus_window === windows[0], 'window focused');
+    global.workspace_manager
+        .get_workspace_by_index(0)
+        .activate(global.get_current_time());
+    await Scripting.waitLeisure();
+
+    step('each menu can be turned off, keeping its button');
+    for (const role of ['overview', 'applications', 'places'])
+        settings.set_boolean(`panelmenu-${role}-menu`, false);
+    await Scripting.waitLeisure();
+    assert(shownRoles().join() === ROLES.join(), `buttons kept: ${shownRoles()}`);
+    assert(
+        ROLES.every(role => !button(role).menu?.box),
+        'no menus',
+    );
+    assert(await bgToggleShowsWithMenu(), 'toggle restored without Applications menu');
+    button('epictetus-overview')._action();
+    await waitFor(() => Main.overview.visible, 'click still shows the overview');
+    await hideOverview();
+    for (const role of ['overview', 'applications', 'places'])
+        settings.reset(`panelmenu-${role}-menu`);
+    await Scripting.waitLeisure();
+    assert(!(await bgToggleShowsWithMenu()), 'toggle hidden with the menu back');
 
     step('each button can be hidden');
     settings.set_boolean('panelmenu-applications', false);

@@ -4,9 +4,11 @@
 /*
  * The Epictetus menu: at the left of the top bar, a logo button that
  * toggles the overview, an Applications button and a Places button. Each
- * can be hidden. Hovering Applications or Places shows its menu, clicking
- * opens the app grid or the file manager. While the Applications button is
- * shown, its menu holds the background apps instead of Quick Settings.
+ * can be hidden. Hovering a button shows its menu (open windows,
+ * favourites and app tools, places), which can be turned off; clicking
+ * opens the overview, the app grid or the file manager. While the
+ * Applications menu is shown, it holds the background apps instead of
+ * Quick Settings.
  *
  * Inspired by Logo Menu (logomenu@aryan_k); see CREDITS.md.
  */
@@ -23,20 +25,24 @@ import {Feature} from '../../core/feature.js';
 import {PanelButton} from './panelButton.js';
 import {PlacesMenu} from './placesMenu.js';
 import {QuickSettingsBackgroundApps} from './backgroundApps.js';
+import {WindowsMenu} from './windowsMenu.js';
 import {runAction} from '../corners/actions.js';
 
 const KEYS = Object.freeze([
     'panelmenu-overview-button',
+    'panelmenu-overview-menu',
     'panelmenu-logo',
     'panelmenu-applications',
+    'panelmenu-applications-menu',
     'panelmenu-places',
+    'panelmenu-places-menu',
     'panelmenu-places-links',
 ]);
 
 export default class PanelMenuFeature extends Feature {
     /** @type {PanelButton[]} */
     _buttons = [];
-    /** @type {Array<ApplicationsMenu | PlacesMenu>} */
+    /** @type {Array<WindowsMenu | ApplicationsMenu | PlacesMenu>} */
     _menus = [];
     /** @type {QuickSettingsBackgroundApps | null} */
     _backgroundApps = null;
@@ -71,37 +77,44 @@ export default class PanelMenuFeature extends Feature {
                 gicon: new Gio.FileIcon({file: this._logoFile()}),
                 style_class: 'epictetus-panel-logo',
             });
-            this._add('overview', {
+            const menu = s.get_boolean('panelmenu-overview-menu');
+            const button = this._add('overview', {
                 name: _('Overview'),
                 label: _('Overview'),
                 icon,
                 action: () => runAction('overview'),
+                menu,
             });
+            if (menu) this._menus.push(new WindowsMenu(button.menu));
         }
 
-        const apps = s.get_boolean('panelmenu-applications');
-        if (apps) {
+        const appsMenu =
+            s.get_boolean('panelmenu-applications') &&
+            s.get_boolean('panelmenu-applications-menu');
+        if (s.get_boolean('panelmenu-applications')) {
             const button = this._add('applications', {
                 name: _('Applications'),
                 label: _('Applications'),
                 action: () => runAction('app-grid'),
-                menu: true,
+                menu: appsMenu,
             });
-            this._menus.push(new ApplicationsMenu(button.menu));
+            if (appsMenu) this._menus.push(new ApplicationsMenu(button.menu));
         }
-        if (apps) this._backgroundApps.hide();
+        if (appsMenu) this._backgroundApps.hide();
         else this._backgroundApps.restore();
 
         if (s.get_boolean('panelmenu-places')) {
+            const menu = s.get_boolean('panelmenu-places-menu');
             const button = this._add('places', {
                 name: _('Places'),
                 label: _('Places'),
                 action: () => this._openFileManager(),
-                menu: true,
+                menu,
             });
-            this._menus.push(
-                new PlacesMenu(button.menu, s.get_string('panelmenu-places-links')),
-            );
+            if (menu)
+                this._menus.push(
+                    new PlacesMenu(button.menu, s.get_string('panelmenu-places-links')),
+                );
         }
         this.debug(`buttons: ${this._buttons.length}`);
     }

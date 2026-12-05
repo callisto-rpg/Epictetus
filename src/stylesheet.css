@@ -108,6 +108,11 @@
     width: 360px;
 }
 
+/* Long window titles are ellipsized rather than widening the menu. */
+.epictetus-window-item StLabel {
+    max-width: 360px;
+}
+
 .epictetus-mount-item {
     spacing: 12px;
 }

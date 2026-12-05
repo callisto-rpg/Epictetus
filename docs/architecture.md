@@ -325,7 +325,8 @@ features/overview/
 ```
 features/panelMenu/
   index.js            PanelMenuFeature: builds the buttons from the settings
-  panelButton.js      PanelButton: label or icon; a menu, or an action on click
+  panelButton.js      PanelButton: label or icon; an action on click, a menu on hover
+  windowsMenu.js      Overview menu: open windows by workspace, refilled on open
   applicationsMenu.js favourites grid, Force Quit, System Monitor, background apps
   backgroundApps.js   BackgroundAppsSection (D-Bus list), QuickSettingsBackgroundApps
                       (hides Quick Settings' toggle)
@@ -339,15 +340,21 @@ icons/EpictetusLogo.svg  default logo
   (roles `epictetus-overview`, `-applications`, `-places`) at indices 0–2
   of the left box, so they come before Activities. Any `panelmenu-*` change
   destroys and rebuilds all of them.
-- An action button has no menu (`dontCreateMenu`), so `PanelMenu.Button`'s
-  click gesture is off; it adds its own `Clutter.ClickGesture` and handles
-  Return/space.
+- `PanelMenu.Button`'s click gesture is always off: a click runs the action
+  through its own `Clutter.ClickGesture` (and Return/space). A button whose
+  menu is turned off (`panelmenu-<button>-menu`) is created with
+  `dontCreateMenu`, so its `menu` is a `PopupDummyMenu`.
 - The background apps toggle is found at
   `Main.panel.statusArea.quickSettings._backgroundApps.quickSettingsItems[0]`;
   its `_syncVisibility` is overridden on the instance to keep it hidden, and
   restored (then re-run) when the menu goes.
 - A menu with no visible item doesn't open, so Places starts with "No
-  Bookmarks" until the asynchronous read finishes.
+  Bookmarks" until the asynchronous read finishes, and the Overview menu is
+  filled once before its first open.
+- Overview menu: windows not skipping the taskbar, in stable-sequence order,
+  grouped by workspace with a `PopupSeparatorMenuItem` between non-empty
+  groups; windows on all workspaces come last. Activating one calls
+  `Main.activateWindow`, which switches workspace.
 - Places columns: a `PopupMenuSection` whose box is turned horizontal and
   homogeneous, holding one section per column, so items keep the menu's
   signals and keyboard navigation. Its width (`.epictetus-places-menu`) is set

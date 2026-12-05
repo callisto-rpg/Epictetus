@@ -177,7 +177,7 @@ export function buildTopBarPage(settings) {
 }
 
 /**
- * The Epictetus menu: logo, Applications and Places buttons.
+ * The Epictetus menu: logo, Applications and Places buttons and their menus.
  *
  * @param {Gio.Settings} settings
  * @returns {Adw.PreferencesGroup}
@@ -194,7 +194,7 @@ function buildMenuGroup(settings) {
             settings,
             'panelmenu-overview-button',
             _('Show Overview Button'),
-            _('A logo at the left of the top bar that opens the overview.'),
+            _('A logo at the left of the top bar. Click for the overview.'),
         ),
     );
     const logoRow = buildLogoRow(settings);
@@ -205,22 +205,47 @@ function buildMenuGroup(settings) {
         Gio.SettingsBindFlags.GET,
     );
     group.add(logoRow);
+    addMenuRow(
+        group,
+        settings,
+        'panelmenu-overview-button',
+        'panelmenu-overview-menu',
+        _('Show Overview Menu'),
+        _('Hover for the open windows, by workspace.'),
+    );
 
     group.add(
         switchRow(
             settings,
             'panelmenu-applications',
             _('Show Applications Button'),
-            _('Hover for favourites and app tools, click for the app grid.'),
+            _('Click for the app grid.'),
         ),
     );
+    addMenuRow(
+        group,
+        settings,
+        'panelmenu-applications',
+        'panelmenu-applications-menu',
+        _('Show Applications Menu'),
+        _('Hover for favourites and app tools.'),
+    );
+
     group.add(
         switchRow(
             settings,
             'panelmenu-places',
             _('Show Places Button'),
-            _('Hover for bookmarks and devices, click for the file manager.'),
+            _('Click for the file manager.'),
         ),
+    );
+    addMenuRow(
+        group,
+        settings,
+        'panelmenu-places',
+        'panelmenu-places-menu',
+        _('Show Places Menu'),
+        _('Hover for bookmarks, devices and quick links.'),
     );
     const linksRow = choiceRow(
         settings,
@@ -232,7 +257,16 @@ function buildMenuGroup(settings) {
             ['starred', _('Starred Files')],
         ],
     );
-    settings.bind('panelmenu-places', linksRow, 'sensitive', Gio.SettingsBindFlags.GET);
+    const syncLinks = () => {
+        linksRow.sensitive =
+            settings.get_boolean('panelmenu-places') &&
+            settings.get_boolean('panelmenu-places-menu');
+    };
+    const ids = ['panelmenu-places', 'panelmenu-places-menu'].map(key =>
+        settings.connect(`changed::${key}`, syncLinks),
+    );
+    linksRow.connect('destroy', () => ids.forEach(id => settings.disconnect(id)));
+    syncLinks();
     group.add(linksRow);
 
     return group;
@@ -287,4 +321,20 @@ function buildLogoRow(settings) {
     row.connect('destroy', () => settings.disconnect(id));
     sync();
     return row;
+}
+
+/**
+ * A button's hover menu switch, insensitive while the button is hidden.
+ *
+ * @param {Adw.PreferencesGroup} group
+ * @param {Gio.Settings} settings
+ * @param {string} buttonKey
+ * @param {string} menuKey
+ * @param {string} title
+ * @param {string} subtitle
+ */
+function addMenuRow(group, settings, buttonKey, menuKey, title, subtitle) {
+    const row = switchRow(settings, menuKey, title, subtitle);
+    settings.bind(buttonKey, row, 'sensitive', Gio.SettingsBindFlags.GET);
+    group.add(row);
 }

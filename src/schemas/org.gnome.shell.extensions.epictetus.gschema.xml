@@ -80,6 +80,12 @@
     <key name="panelmenu-overview-button" type="b">
       <default>true</default>
       <summary>Show the overview button</summary>
+      <description>Clicking opens the overview.</description>
+    </key>
+    <key name="panelmenu-overview-menu" type="b">
+      <default>true</default>
+      <summary>Show the Overview menu</summary>
+      <description>Hovering the overview button lists the open windows, by workspace.</description>
     </key>
     <key name="panelmenu-logo" type="s">
       <default>''</default>
@@ -89,12 +95,22 @@
     <key name="panelmenu-applications" type="b">
       <default>true</default>
       <summary>Show the Applications button</summary>
-      <description>Hovering shows favourites, force quit, system monitor and background apps (moved out of the system menu). Clicking opens the app grid.</description>
+      <description>Clicking opens the app grid.</description>
+    </key>
+    <key name="panelmenu-applications-menu" type="b">
+      <default>true</default>
+      <summary>Show the Applications menu</summary>
+      <description>Hovering the Applications button shows favourites, force quit, system monitor and background apps (moved out of the system menu).</description>
     </key>
     <key name="panelmenu-places" type="b">
       <default>true</default>
       <summary>Show the Places button</summary>
-      <description>Hovering shows bookmarks and removable devices. Clicking opens the home folder in the file manager.</description>
+      <description>Clicking opens the home folder in the file manager.</description>
+    </key>
+    <key name="panelmenu-places-menu" type="b">
+      <default>true</default>
+      <summary>Show the Places menu</summary>
+      <description>Hovering the Places button shows bookmarks, removable devices and quick links.</description>
     </key>
     <key name="panelmenu-places-links" type="s">
       <choices>

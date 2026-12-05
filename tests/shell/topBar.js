@@ -398,6 +398,7 @@ export async function run() {
     const menuSwitch = feature._switchGesture;
     // Scroll deltas follow the fingers only without natural scrolling.
     const fingers = feature._touchpadSettings.get_boolean('natural-scroll') ? -1 : 1;
+    const overviewMenu = Main.panel.statusArea['epictetus-overview'].menu;
     const appsMenu = Main.panel.statusArea['epictetus-applications'].menu;
     const placesMenu = Main.panel.statusArea['epictetus-places'].menu;
     placesMenu.open();
@@ -405,8 +406,12 @@ export async function run() {
     twoFingerSwipe(menuSwitch, fingers * -8);
     await waitFor(() => appsMenu.isOpen && !placesMenu.isOpen, 'left: Applications');
     twoFingerSwipe(menuSwitch, fingers * -8);
+    await waitFor(() => overviewMenu.isOpen && !appsMenu.isOpen, 'left: Overview');
+    twoFingerSwipe(menuSwitch, fingers * -8);
     await Scripting.sleep(300);
-    assert(appsMenu.isOpen, 'nothing further left: Applications stays open');
+    assert(overviewMenu.isOpen, 'nothing further left: Overview stays open');
+    twoFingerSwipe(menuSwitch, fingers * 8);
+    await waitFor(() => appsMenu.isOpen && !overviewMenu.isOpen, 'right: Applications');
     twoFingerSwipe(menuSwitch, fingers * 8);
     await waitFor(() => placesMenu.isOpen && !appsMenu.isOpen, 'right: Places');
     twoFingerSwipe(menuSwitch, fingers * 8);
