@@ -329,7 +329,8 @@ features/panelMenu/
   applicationsMenu.js favourites grid, Force Quit, System Monitor, background apps
   backgroundApps.js   BackgroundAppsSection (D-Bus list), QuickSettingsBackgroundApps
                       (hides Quick Settings' toggle)
-  placesMenu.js       bookmarks + MountMenuItems
+  placesMenu.js       two columns: bookmarks + MountMenuItems | quick links + More…
+  placesLinks.js      recent (recently-used.xbel) or starred files (tinysparql)
   selection.js        SelectionWindow: force quit pick (MIT, from Logo Menu)
 icons/EpictetusLogo.svg  default logo
 ```
@@ -347,6 +348,16 @@ icons/EpictetusLogo.svg  default logo
   restored (then re-run) when the menu goes.
 - A menu with no visible item doesn't open, so Places starts with "No
   Bookmarks" until the asynchronous read finishes.
+- Places columns: a `PopupMenuSection` whose box is turned horizontal and
+  homogeneous, holding one section per column, so items keep the menu's
+  signals and keyboard navigation. Its width (`.epictetus-places-menu`) is set
+  in CSS to the Applications menu's four-column grid; the test compares them.
+- Quick links (`panelmenu-places-links`): recent files come from
+  `recently-used.xbel` (GLib.BookmarkFile), starred ones from Files' private
+  TinySPARQL database (`~/.local/share/nautilus/tags`), read with the
+  `tinysparql query` command, since Files doesn't export it on D-Bus.
+  Both are read on open; missing files are skipped. More… launches the
+  `inode/directory` handler with `recent:///` or `starred:///`.
 
 ## Shell styling feature
 

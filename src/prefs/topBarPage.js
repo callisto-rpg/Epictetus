@@ -89,7 +89,9 @@ export function buildTopBarPage(settings) {
             settings,
             'topbar-gesture-enabled',
             _('Touchpad swipe'),
-            _('Swipe down with three fingers. Keep pulling to open a menu.'),
+            _(
+                'Swipe down with three fingers. Keep pulling to open a menu, two-finger swipe left or right to switch menus.',
+            ),
         ),
     );
 
@@ -156,6 +158,14 @@ export function buildTopBarPage(settings) {
     buttonsGroup.add(
         switchRow(
             settings,
+            'topbar-hover-menus',
+            _('Open Menus on Hover'),
+            _('Top bar menus, including those of other extensions, open when hovered.'),
+        ),
+    );
+    buttonsGroup.add(
+        switchRow(
+            settings,
             'topbar-hide-workspace-switcher',
             _('Hide Workspace Switcher'),
             _('The workspace dots at the left of the top bar.'),
@@ -196,32 +206,34 @@ function buildMenuGroup(settings) {
     );
     group.add(logoRow);
 
-    group.add(switchRow(settings, 'panelmenu-applications', _('Show Applications Menu')));
-    const appsRow = choiceRow(
+    group.add(
+        switchRow(
+            settings,
+            'panelmenu-applications',
+            _('Show Applications Button'),
+            _('Hover for favourites and app tools, click for the app grid.'),
+        ),
+    );
+    group.add(
+        switchRow(
+            settings,
+            'panelmenu-places',
+            _('Show Places Button'),
+            _('Hover for bookmarks and devices, click for the file manager.'),
+        ),
+    );
+    const linksRow = choiceRow(
         settings,
-        'panelmenu-applications-action',
-        _('Applications'),
-        '',
+        'panelmenu-places-links',
+        _('Places Quick Links'),
+        _('The second column of the Places menu.'),
         [
-            ['menu', _('Shows the menu')],
-            ['app-grid', _('Shows the app grid')],
+            ['recent', _('Recent Files')],
+            ['starred', _('Starred Files')],
         ],
     );
-    settings.bind(
-        'panelmenu-applications',
-        appsRow,
-        'sensitive',
-        Gio.SettingsBindFlags.GET,
-    );
-    group.add(appsRow);
-
-    group.add(switchRow(settings, 'panelmenu-places', _('Show Places Menu')));
-    const placesRow = choiceRow(settings, 'panelmenu-places-action', _('Places'), '', [
-        ['menu', _('Shows the menu')],
-        ['file-manager', _('Opens the file manager')],
-    ]);
-    settings.bind('panelmenu-places', placesRow, 'sensitive', Gio.SettingsBindFlags.GET);
-    group.add(placesRow);
+    settings.bind('panelmenu-places', linksRow, 'sensitive', Gio.SettingsBindFlags.GET);
+    group.add(linksRow);
 
     return group;
 }

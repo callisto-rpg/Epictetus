@@ -85,20 +85,27 @@
     icon-size: 20px;
 }
 
+.epictetus-panel-button-box {
+    spacing: 6px;
+}
+
 .epictetus-favorites-item {
     padding: 6px;
 }
 
 .epictetus-favorite {
-    width: 84px;
-    padding: 8px 4px;
+    padding: 10px;
     border-radius: 12px;
-    font-size: 9pt;
 }
 
 .epictetus-favorite:hover,
 .epictetus-favorite:focus {
     background-color: rgba(128, 128, 128, 0.25);
+}
+
+/* As wide as the Applications menu (its favourites grid). */
+.epictetus-places-menu {
+    width: 360px;
 }
 
 .epictetus-mount-item {
@@ -115,12 +122,12 @@
     box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.6);
 }
 
-/* Overview: the favourites under the search entry, sized like the dock's. */
-#epictetus-overview-favorites {
+/* Overview: the space the favourites row kept under the search entry. */
+#epictetus-overview-favorites-space {
     padding-top: 12px;
 }
 
-#epictetus-overview-favorites .overview-tile {
+#epictetus-overview-favorites-space .overview-tile {
     margin: 0 2px;
     padding: 12px 12px 24px;
     border-radius: 16px;

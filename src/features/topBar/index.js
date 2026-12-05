@@ -7,22 +7,28 @@
  * a keyboard shortcut or pressure against the top edge. A revealed bar hides
  * again after a delay. Pulling on past the revealed bar unrolls a menu
  * (topbar-swipe-menu) under the finger; a three-finger swipe up rolls any
- * open top bar menu back up. With topbar-autohide off the bar stays shown
+ * open top bar menu back up, and a two-finger swipe left or right opens
+ * the next top bar menu that way, while three fingers sideways still switch
+ * workspaces under it. With topbar-autohide off the bar stays shown
  * and in place, and the swipe goes straight to the menu.
  *
  * Sources: Hide Top Bar (see panelController.js and CREDITS.md).
  */
 
+import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {Feature} from '../../core/feature.js';
+import {MenuHover} from './menuHover.js';
+import {MenuSwitchGesture} from './menuSwitchGesture.js';
 import {MenuUnroll} from './menuUnroll.js';
 import {PanelController} from './panelController.js';
 import {PressureEdge} from '../../core/pressureEdge.js';
@@ -56,6 +62,10 @@ export default class TopBarFeature extends Feature {
     _gesture = null;
     /** @type {VerticalSwipeGesture | null} rolls up the open Quick Settings */
     _rollUpGesture = null;
+    /** @type {MenuSwitchGesture | null} opens the next menu left or right */
+    _switchGesture = null;
+    /** The workspace swipe's own allowed modes, while menus extend them. */
+    _workspaceModes = /** @type {number | null} */ (null);
     /** @type {PressureEdge | null} */
     _pressureEdge = null;
     /** @type {Gio.Settings | null} */
@@ -74,6 +84,8 @@ export default class TopBarFeature extends Feature {
     _rollUpMenu = null;
     /** @type {InjectionManager | null} */
     _injections = null;
+    /** @type {MenuHover | null} */
+    _menuHover = null;
 
     enable() {
         this.onSettingsChanged(['topbar-autohide'], () => this._syncAutohide());
@@ -108,6 +120,14 @@ export default class TopBarFeature extends Feature {
                     this._unroll.progress = 1 - distance / (SWIPE_DISTANCE * MENU_SPAN);
             },
             onEnd: () => this._onRollUpEnd(),
+        });
+        this._switchGesture = new MenuSwitchGesture({
+            canBegin: () =>
+                this.settings.get_boolean('topbar-gesture-enabled') &&
+                !!this._rollUpMenu?.isOpen &&
+                !this._unroll?.active,
+            naturalScroll,
+            onSwipe: direction => this._switchMenu(direction),
         });
         // An open menu's modal grab sends it the touchpad events, and
         // nothing signals which menu opens: follow PopupMenu.open().
@@ -151,6 +171,9 @@ export default class TopBarFeature extends Feature {
         );
         this._syncWorkspaceSwitcher();
 
+        this.onSettingsChanged(['topbar-hover-menus'], () => this._syncMenuHover());
+        this._syncMenuHover();
+
         this.onSettingsChanged(['topbar-hide-delay'], () => {
             if (this._panel)
                 this._panel.hideDelay = this.settings.get_double('topbar-hide-delay');
@@ -159,11 +182,14 @@ export default class TopBarFeature extends Feature {
     }
 
     disable() {
+        this._menuHover?.destroy();
+        this._menuHover = null;
         this._workspaceSwitcher()?.show();
         this._injections?.clear();
         this._injections = null;
         this._rollUpEvents.disconnectAll();
         this._rollUpMenu = null;
+        this._allowWorkspaceSwipe(false);
         this._menuEvents.disconnectAll();
         this._unroll?.destroy();
         this._unroll = null;
@@ -174,6 +200,7 @@ export default class TopBarFeature extends Feature {
         this._panel = null;
         this._gesture = null;
         this._rollUpGesture = null;
+        this._switchGesture = null;
         this._touchpadSettings = null;
         this.debug('disabled');
     }
@@ -187,6 +214,16 @@ export default class TopBarFeature extends Feature {
         const hide = this.settings.get_boolean('topbar-hide-workspace-switcher');
         const switcher = this._workspaceSwitcher();
         if (switcher) switcher.visible = !hide;
+    }
+
+    _syncMenuHover() {
+        const hover = this.settings.get_boolean('topbar-hover-menus');
+        if (hover && !this._menuHover) {
+            this._menuHover = new MenuHover();
+        } else if (!hover && this._menuHover) {
+            this._menuHover.destroy();
+            this._menuHover = null;
+        }
     }
 
     _syncAutohide() {
@@ -280,20 +317,74 @@ export default class TopBarFeature extends Feature {
         if (Main.panel.menuManager.activeMenu !== menu) return;
         this._rollUpEvents.disconnectAll();
         this._rollUpMenu = menu;
+        this._allowWorkspaceSwipe(true);
         this._rollUpEvents.connect(
             menu.actor,
             'captured-event::touchpad',
-            (_actor, event) => this._rollUpGesture.handleEvent(event),
+            (_actor, event) =>
+                this._rollUpGesture.handleEvent(event) ||
+                this._forwardWorkspaceSwipe(event),
+        );
+        this._rollUpEvents.connect(
+            menu.actor,
+            'captured-event::scroll',
+            (_actor, event) => this._switchGesture.handleEvent(event),
         );
         this._rollUpEvents.connect(menu, 'open-state-changed', (_menu, open) => {
             if (open) return;
             this._rollUpEvents.disconnectAll();
             this._rollUpMenu = null;
+            this._allowWorkspaceSwipe(false);
         });
         this._rollUpEvents.connect(menu.actor, 'destroy', () => {
             this._rollUpEvents.disconnectAll();
             this._rollUpMenu = null;
+            this._allowWorkspaceSwipe(false);
         });
+    }
+
+    /**
+     * The shell's workspace swipe only runs in the NORMAL action mode, from
+     * touchpad events on the stage. An open menu's grab gives it the events
+     * and the POPUP mode: let the swipe run in that mode too, and pass it the
+     * menu's events. Once the swipe begins it grabs the stage itself (NORMAL
+     * mode, its own events) and the menu stays open under it.
+     *
+     * @param {boolean} allow
+     */
+    _allowWorkspaceSwipe(allow) {
+        const tracker = workspaceSwipeTracker();
+        if (allow && this._workspaceModes === null) {
+            this._workspaceModes = tracker._allowedModes;
+            const modes = tracker._allowedModes | Shell.ActionMode.POPUP;
+            tracker._allowedModes = tracker._touchpadGesture._allowedModes = modes;
+        } else if (!allow && this._workspaceModes !== null) {
+            tracker._allowedModes = tracker._touchpadGesture._allowedModes =
+                this._workspaceModes;
+            this._workspaceModes = null;
+        }
+    }
+
+    /**
+     * @param {Clutter.Event} event - from the open menu
+     * @returns {boolean} whether the workspace swipe took it
+     */
+    _forwardWorkspaceSwipe(event) {
+        if (Main.actionMode !== Shell.ActionMode.POPUP) return Clutter.EVENT_PROPAGATE;
+        return workspaceSwipeTracker()._touchpadGesture._handleEvent(global.stage, event);
+    }
+
+    /**
+     * Opens the next shown top bar menu left (-1) or right (1) of the open one,
+     * the way the shell switches menus when the pointer moves to another button.
+     *
+     * @param {-1 | 1} direction
+     */
+    _switchMenu(direction) {
+        const menus = topBarMenus();
+        const index = menus.indexOf(this._rollUpMenu);
+        const next = index < 0 ? null : menus[index + direction];
+        if (next) next.open(BoxPointer.PopupAnimation.FADE);
     }
 
     /** @returns {PopupMenu.PopupMenu | null} the menu the swipe unrolls */
@@ -349,4 +440,21 @@ export default class TopBarFeature extends Feature {
         if (this._shortcutBound) Main.wm.removeKeybinding(SHORTCUT_KEY);
         this._shortcutBound = false;
     }
+}
+
+/** @returns {any} the shell's three-finger workspace swipe */
+function workspaceSwipeTracker() {
+    return Main.wm._workspaceAnimation._swipeTracker;
+}
+
+/** @returns {PopupMenu.PopupMenu[]} the shown top bar buttons' menus, left to right */
+function topBarMenus() {
+    const panel = Main.panel;
+    const buttons = Object.values(panel.statusArea);
+    return [panel._leftBox, panel._centerBox, panel._rightBox]
+        .flatMap(box => box.get_children())
+        .filter(container => container.visible)
+        .map(container => buttons.find(b => b.container === container))
+        .filter(button => button?.visible && button.menu instanceof PopupMenu.PopupMenu)
+        .map(button => button.menu);
 }

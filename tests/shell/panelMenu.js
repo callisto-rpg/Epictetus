@@ -165,18 +165,41 @@ export async function run() {
     keyboard.notify_keyval(t(), Clutter.KEY_Escape, Clutter.KeyState.RELEASED);
     await waitFor(() => !selecting() && Main.modalCount === 0, 'grab released');
 
-    step('Applications showing the app grid: no menu, toggle back in Quick Settings');
-    settings.set_string('panelmenu-applications-action', 'app-grid');
-    await Scripting.waitLeisure();
-    assert(!button('epictetus-applications').menu.box, 'no menu');
-    assert(await bgToggleShowsWithMenu(), 'Quick Settings toggle restored');
+    step('clicking Applications shows the app grid');
     button('epictetus-applications')._action();
     await waitFor(
         () => Main.overview.visible && Main.overview.dash.showAppsButton.checked,
         'app grid shown',
     );
     await hideOverview();
-    settings.reset('panelmenu-applications-action');
+
+    step('hovering Applications opens its menu, leaving closes it');
+    const pointer = seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+    const moveTo = actor => {
+        const [x, y] = actor.get_transformed_position();
+        const [w, h] = actor.get_transformed_size();
+        pointer.notify_absolute_motion(t(), x + w / 2, y + h / 2);
+    };
+    const apps = button('epictetus-applications');
+    moveTo(apps);
+    await waitFor(() => apps.menu.isOpen, 'menu opened by hover');
+    moveTo(apps.menu.box);
+    await Scripting.sleep(500);
+    assert(apps.menu.isOpen, 'stays open over the menu');
+    pointer.notify_absolute_motion(t(), 640, 600);
+    await waitFor(() => !apps.menu.isOpen, 'menu closed on leave');
+
+    step('a click on the button while its menu is open runs the action');
+    moveTo(apps);
+    await waitFor(() => apps.menu.isOpen, 'menu reopened by hover');
+    pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
+    pointer.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
+    await waitFor(
+        () => Main.overview.visible && !apps.menu.isOpen,
+        'app grid shown, menu closed',
+    );
+    pointer.notify_absolute_motion(t(), 640, 600);
+    await hideOverview();
 
     step('Places: bookmarks from the GTK bookmarks file');
     const dir = GLib.build_filenamev([GLib.get_user_config_dir(), 'gtk-3.0']);
@@ -191,7 +214,61 @@ export async function run() {
     menu = await openMenu('epictetus-places');
     await waitFor(() => labels(menu).includes('My Home'), `bookmarks: ${labels(menu)}`);
     assert(labels(menu).includes('tmp'), 'unlabelled bookmark uses its name');
+    shell.reset('favorite-apps');
+    const appsWidth = (await openMenu('epictetus-applications')).box.width;
+    button('epictetus-applications').menu.close(false);
+    menu = await openMenu('epictetus-places');
+    assert(menu.box.width === appsWidth, `places ${menu.box.width}, apps ${appsWidth}`);
     menu.close(false);
+
+    step('Places quick links: the most recent files, then More…');
+    const recent = new GLib.BookmarkFile();
+    const data = GLib.get_user_data_dir();
+    GLib.mkdir_with_parents(data, 0o755);
+    const addRecent = (uri, time) => {
+        // GLib drops entries without an application.
+        recent.add_application(uri, 'test', 'true');
+        recent.set_modified_date_time(uri, GLib.DateTime.new_from_unix_utc(time));
+    };
+    for (let i = 0; i < 9; i++) {
+        const path = GLib.build_filenamev([data, `epictetus-recent-${i}.txt`]);
+        GLib.file_set_contents(path, 'x');
+        addRecent(Gio.File.new_for_path(path).get_uri(), 1000 + i);
+    }
+    addRecent('file:///nope.txt', 2000);
+    recent.to_file(GLib.build_filenamev([data, 'recently-used.xbel']));
+    menu = await openMenu('epictetus-places');
+    const recentShown = () => labels(menu).filter(l => l.startsWith('epictetus-recent-'));
+    await waitFor(() => recentShown().length > 0, `recent: ${labels(menu)}`);
+    assert(
+        recentShown().join() ===
+            [8, 7, 6, 5, 4, 3, 2].map(i => `epictetus-recent-${i}.txt`).join(),
+        `newest 7 that exist: ${recentShown()}`,
+    );
+    assert(labels(menu).at(-1) === 'More…', `last item: ${labels(menu)}`);
+    const itemX = text =>
+        menu.box
+            .get_children()[0]
+            ._delegate._getMenuItems()
+            .flatMap(column => column._getMenuItems())
+            .flatMap(item => item._getMenuItems?.() ?? [item])
+            .find(item => item.label?.text === text)
+            .get_transformed_position()[0];
+    await waitFor(
+        () => itemX('More…') > itemX('My Home') + 100,
+        'quick links in a second column',
+    );
+    menu.close(false);
+
+    step('Places quick links: starred files');
+    settings.set_string('panelmenu-places-links', 'starred');
+    await Scripting.sleep(200);
+    menu = await openMenu('epictetus-places');
+    await waitFor(() => labels(menu).includes('No Starred Files'), `${labels(menu)}`);
+    assert(labels(menu).at(-1) === 'More…', `last item: ${labels(menu)}`);
+    menu.close(false);
+    settings.reset('panelmenu-places-links');
+    await Scripting.sleep(200);
 
     step('each button can be hidden');
     settings.set_boolean('panelmenu-applications', false);
@@ -202,15 +279,9 @@ export async function run() {
     );
     assert(await bgToggleShowsWithMenu(), 'toggle restored with Applications hidden');
     settings.set_boolean('panelmenu-overview-button', false);
-    settings.set_string('panelmenu-places-action', 'file-manager');
     await Scripting.waitLeisure();
     assert(shownRoles().join() === 'epictetus-places', `shown: ${shownRoles()}`);
-    assert(!button('epictetus-places').menu.box, 'Places has no menu');
-    for (const key of [
-        'panelmenu-applications',
-        'panelmenu-overview-button',
-        'panelmenu-places-action',
-    ])
+    for (const key of ['panelmenu-applications', 'panelmenu-overview-button'])
         settings.reset(key);
 
     step('toggle the feature and the extension');

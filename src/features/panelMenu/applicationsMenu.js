@@ -7,9 +7,7 @@
  * (see CREDITS.md).
  */
 
-import Clutter from 'gi://Clutter';
 import Shell from 'gi://Shell';
-import St from 'gi://St';
 
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
@@ -18,10 +16,9 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {BackgroundAppsSection} from './backgroundApps.js';
 import {SelectionWindow} from './selection.js';
+import {createFavoritesGrid, fillFavoritesGrid} from '../../core/favoritesGrid.js';
 import {SignalTracker} from '../../core/signalTracker.js';
 
-const GRID_COLUMNS = 4;
-const ICON_SIZE = 48;
 /** The first one installed is used. */
 const SYSTEM_MONITORS = Object.freeze([
     'org.gnome.SystemMonitor.desktop',
@@ -49,10 +46,7 @@ export class ApplicationsMenu {
     #signals = new SignalTracker();
     /** @type {SelectionWindow | null} */
     #forceQuit = null;
-    #grid = new St.Widget({
-        style_class: 'epictetus-favorites-grid',
-        layout_manager: new Clutter.GridLayout({column_spacing: 4, row_spacing: 4}),
-    });
+    #grid = createFavoritesGrid();
 
     #gridItem = new PopupMenu.PopupBaseMenuItem({
         reactive: false,
@@ -102,29 +96,12 @@ export class ApplicationsMenu {
     }
 
     #syncFavorites() {
-        this.#grid.destroy_all_children();
-        const layout = /** @type {Clutter.GridLayout} */ (this.#grid.layout_manager);
-        const apps = AppFavorites.getAppFavorites().getFavorites();
-        apps.forEach((app, i) => {
-            const box = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL});
-            box.add_child(app.create_icon_texture(ICON_SIZE));
-            box.add_child(
-                new St.Label({text: app.get_name(), x_align: Clutter.ActorAlign.CENTER}),
-            );
-            const button = new St.Button({
-                style_class: 'epictetus-favorite',
-                can_focus: true,
-                accessible_name: app.get_name(),
-                child: box,
-            });
-            button.connect('clicked', () => {
-                this.#menu.close();
-                Main.overview.hide();
-                app.activate();
-            });
-            layout.attach(button, i % GRID_COLUMNS, Math.floor(i / GRID_COLUMNS), 1, 1);
+        const count = fillFavoritesGrid(this.#grid, app => {
+            this.#menu.close();
+            Main.overview.hide();
+            app.activate();
         });
-        this.#gridItem.visible = apps.length > 0;
-        this.#noFavorites.visible = apps.length === 0;
+        this.#gridItem.visible = count > 0;
+        this.#noFavorites.visible = count === 0;
     }
 }
