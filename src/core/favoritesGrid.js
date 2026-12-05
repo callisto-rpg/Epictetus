@@ -11,7 +11,7 @@ import St from 'gi://St';
 
 import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 
-const COLUMNS = 4;
+export const COLUMNS = 4;
 const ICON_SIZE = 64;
 
 /** @returns {St.Widget} an empty grid, filled by fillFavoritesGrid() */

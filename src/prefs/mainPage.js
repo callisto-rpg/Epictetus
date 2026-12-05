@@ -3,6 +3,7 @@
 
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 
 import {gettext as _} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
@@ -27,31 +28,98 @@ function linkRow(title, subtitle, uri) {
 }
 
 /**
- * A row that resets every setting to its default, after confirmation.
+ * Each preset starts from the defaults and sets these keys on top, as
+ * [GVariant type, value].
+ *
+ * @type {Readonly<Record<string, Readonly<Record<string, [string, unknown]>>>>}
+ */
+const PRESETS = Object.freeze({
+    laptop: Object.freeze({}),
+    desktop: Object.freeze({
+        'topbar-gesture-enabled': ['b', false],
+        'dock-new-workspace-buttons': ['b', true],
+        'dock-tooltips': ['b', true],
+    }),
+    television: Object.freeze({
+        'topbar-autohide': ['b', false],
+        'topbar-height': ['i', 200],
+        'topbar-gesture-enabled': ['b', false],
+        'topbar-hover-menus': ['b', false],
+        'dock-new-workspace-buttons': ['b', true],
+        'dock-visibility': ['s', 'always'],
+        'dock-size': ['i', 200],
+        'dock-tooltips': ['b', true],
+        'dock-workspace-names': ['b', true],
+    }),
+});
+
+/**
+ * A button that applies a preset, after confirmation.
  *
  * @param {Gio.Settings} settings
- * @returns {Adw.ButtonRow}
+ * @param {keyof typeof PRESETS} preset
+ * @param {string} label
+ * @param {string} tooltip
+ * @returns {Gtk.Button}
  */
-function resetRow(settings) {
-    const row = new Adw.ButtonRow({title: _('Reset to default')});
-    row.add_css_class('destructive-action');
-    row.connect('activated', () => {
+function presetButton(settings, preset, label, tooltip) {
+    const button = new Gtk.Button({label, tooltip_text: tooltip, hexpand: true});
+    button.connect('clicked', () => {
         const dialog = new Adw.AlertDialog({
-            heading: _('Reset all settings?'),
-            body: _('Every Epictetus setting goes back to its default.'),
+            heading: _('Apply the “%s” preset?').format(label),
+            body: _('Every Epictetus setting is replaced by the preset’s.'),
             close_response: 'cancel',
             default_response: 'cancel',
         });
         dialog.add_response('cancel', _('Cancel'));
-        dialog.add_response('reset', _('Reset'));
-        dialog.set_response_appearance('reset', Adw.ResponseAppearance.DESTRUCTIVE);
+        dialog.add_response('apply', _('Apply'));
+        dialog.set_response_appearance('apply', Adw.ResponseAppearance.DESTRUCTIVE);
         dialog.connect('response', (_dialog, response) => {
-            if (response !== 'reset') return;
+            if (response !== 'apply') return;
+            settings.delay();
             for (const key of settings.settings_schema.list_keys()) settings.reset(key);
+            for (const [key, [type, value]] of Object.entries(PRESETS[preset]))
+                settings.set_value(key, new GLib.Variant(type, value));
+            settings.apply();
         });
-        dialog.present(row);
+        dialog.present(button);
     });
-    return row;
+    return button;
+}
+
+/**
+ * @param {Gio.Settings} settings
+ * @returns {Adw.PreferencesGroup}
+ */
+function buildPresetsGroup(settings) {
+    const group = new Adw.PreferencesGroup({title: _('Apply Presets')});
+    const box = new Gtk.Box({spacing: 12, homogeneous: true});
+    box.append(
+        presetButton(
+            settings,
+            'laptop',
+            _('Laptop'),
+            _('For devices with multitouch touchpad & keyboard input.'),
+        ),
+    );
+    box.append(
+        presetButton(
+            settings,
+            'desktop',
+            _('Desktop'),
+            _('For devices with mouse & keyboard input.'),
+        ),
+    );
+    box.append(
+        presetButton(
+            settings,
+            'television',
+            _('Television'),
+            _('For large screen living room devices.'),
+        ),
+    );
+    group.add(box);
+    return group;
 }
 
 /**
@@ -64,6 +132,7 @@ export function buildMainPage(prefs, settings) {
         title: _('Main'),
         icon_name: 'preferences-system-symbolic',
     });
+    page.add(buildPresetsGroup(settings));
 
     const featuresGroup = new Adw.PreferencesGroup({title: _('Features')});
     const features = [
@@ -107,7 +176,6 @@ export function buildMainPage(prefs, settings) {
         settings.bind(key, row, 'active', Gio.SettingsBindFlags.DEFAULT);
         featuresGroup.add(row);
     }
-    featuresGroup.add(resetRow(settings));
     page.add(featuresGroup);
 
     const debugGroup = new Adw.PreferencesGroup({title: _('Troubleshooting')});

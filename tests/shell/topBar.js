@@ -398,6 +398,7 @@ export async function run() {
     const menuSwitch = feature._switchGesture;
     // Scroll deltas follow the fingers only without natural scrolling.
     const fingers = feature._touchpadSettings.get_boolean('natural-scroll') ? -1 : 1;
+    const overviewMenu = Main.panel.statusArea['epictetus-overview'].menu;
     const appsMenu = Main.panel.statusArea['epictetus-applications'].menu;
     const placesMenu = Main.panel.statusArea['epictetus-places'].menu;
     placesMenu.open();
@@ -405,8 +406,12 @@ export async function run() {
     twoFingerSwipe(menuSwitch, fingers * -8);
     await waitFor(() => appsMenu.isOpen && !placesMenu.isOpen, 'left: Applications');
     twoFingerSwipe(menuSwitch, fingers * -8);
+    await waitFor(() => overviewMenu.isOpen && !appsMenu.isOpen, 'left: Overview');
+    twoFingerSwipe(menuSwitch, fingers * -8);
     await Scripting.sleep(300);
-    assert(appsMenu.isOpen, 'nothing further left: Applications stays open');
+    assert(overviewMenu.isOpen, 'nothing further left: Overview stays open');
+    twoFingerSwipe(menuSwitch, fingers * 8);
+    await waitFor(() => appsMenu.isOpen && !overviewMenu.isOpen, 'right: Applications');
     twoFingerSwipe(menuSwitch, fingers * 8);
     await waitFor(() => placesMenu.isOpen && !appsMenu.isOpen, 'right: Places');
     twoFingerSwipe(menuSwitch, fingers * 8);
@@ -537,6 +542,29 @@ export async function run() {
     settings.reset('topbar-hover-menus');
     settings.reset('topbar-autohide');
     mouse.notify_absolute_motion(now(), primary().x + 1, primary().y + 300);
+
+    step('panel height: a percent of the theme height, restored when off');
+    const themeHeight = Main.panel.height;
+    settings.set_int('topbar-height', 200);
+    await waitFor(
+        () => Math.abs(Main.panel.height - 2 * themeHeight) <= 1,
+        `twice the height (${Main.panel.height}, theme ${themeHeight})`,
+    );
+    settings.set_int('topbar-height', 150);
+    await waitFor(
+        () => Math.abs(Main.panel.height - 1.5 * themeHeight) <= 1,
+        `one and a half (${Main.panel.height})`,
+    );
+    settings.set_boolean('topbar-enabled', false);
+    await waitFor(() => Main.panel.height === themeHeight, 'feature off: theme height');
+    assert(!Main.panel.style, 'no style left');
+    settings.set_boolean('topbar-enabled', true);
+    await waitFor(
+        () => Math.abs(Main.panel.height - 1.5 * themeHeight) <= 1,
+        'feature on: height back',
+    );
+    settings.reset('topbar-height');
+    await waitFor(() => Main.panel.height === themeHeight, 'reset: theme height');
 
     settings.set_boolean('topbar-enabled', false);
     await waitFor(shown, 'final: feature off');

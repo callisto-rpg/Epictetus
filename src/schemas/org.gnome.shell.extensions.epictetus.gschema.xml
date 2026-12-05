@@ -65,6 +65,12 @@
       <summary>Open top bar menus on hover</summary>
       <description>The shell's menus and those added by extensions open when their button is hovered.</description>
     </key>
+    <key name="topbar-height" type="i">
+      <range min="100" max="250"/>
+      <default>100</default>
+      <summary>Top bar height</summary>
+      <description>Percent of the theme's top bar height.</description>
+    </key>
     <key name="topbar-hide-workspace-switcher" type="b">
       <default>true</default>
       <summary>Hide the workspace switcher button</summary>
@@ -80,6 +86,12 @@
     <key name="panelmenu-overview-button" type="b">
       <default>true</default>
       <summary>Show the overview button</summary>
+      <description>Clicking opens the overview.</description>
+    </key>
+    <key name="panelmenu-overview-menu" type="b">
+      <default>true</default>
+      <summary>Show the Overview menu</summary>
+      <description>Hovering the overview button lists the open windows, by workspace.</description>
     </key>
     <key name="panelmenu-logo" type="s">
       <default>''</default>
@@ -89,12 +101,32 @@
     <key name="panelmenu-applications" type="b">
       <default>true</default>
       <summary>Show the Applications button</summary>
-      <description>Hovering shows favourites, force quit, system monitor and background apps (moved out of the system menu). Clicking opens the app grid.</description>
+      <description>Clicking opens the app grid.</description>
+    </key>
+    <key name="panelmenu-applications-menu" type="b">
+      <default>true</default>
+      <summary>Show the Applications menu</summary>
+      <description>Hovering the Applications button shows favourites, force quit, system monitor and background apps (moved out of the system menu).</description>
     </key>
     <key name="panelmenu-places" type="b">
       <default>true</default>
       <summary>Show the Places button</summary>
-      <description>Hovering shows bookmarks and removable devices. Clicking opens the home folder in the file manager.</description>
+      <description>Clicking opens the home folder in the file manager.</description>
+    </key>
+    <key name="panelmenu-places-menu" type="b">
+      <default>true</default>
+      <summary>Show the Places menu</summary>
+      <description>Hovering the Places button shows bookmarks, removable devices and quick links.</description>
+    </key>
+    <key name="panelmenu-super-force-quit" type="b">
+      <default>true</default>
+      <summary>Super+0 starts Force Quit</summary>
+      <description>Holding Super opens the Applications menu with a number on each of the first 9 favourites (Super+1 to Super+9) and 0 on Force Quit.</description>
+    </key>
+    <key name="panelmenu-force-quit-shortcut" type="as">
+      <default><![CDATA[['<Super>0']]]></default>
+      <summary>Force Quit shortcut</summary>
+      <description>Bound while panelmenu-super-force-quit is on.</description>
     </key>
     <key name="panelmenu-places-links" type="s">
       <choices>
@@ -376,7 +408,7 @@
       <description>While the dock is hidden, the top of the icon of each app with a minimized window shows at the bottom edge. Clicking it restores that app’s minimized windows.</description>
     </key>
     <key name="dock-size" type="i">
-      <range min="50" max="150"/>
+      <range min="50" max="250"/>
       <default>100</default>
       <summary>Dock size</summary>
       <description>Percent of the default size: app icons, workspace grids and the dock's height.</description>

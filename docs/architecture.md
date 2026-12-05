@@ -325,13 +325,15 @@ features/overview/
 ```
 features/panelMenu/
   index.js            PanelMenuFeature: builds the buttons from the settings
-  panelButton.js      PanelButton: label or icon; a menu, or an action on click
+  panelButton.js      PanelButton: label or icon; an action on click, a menu on hover
+  windowsMenu.js      Overview menu: open windows by workspace, refilled on open
   applicationsMenu.js favourites grid, Force Quit, System Monitor, background apps
   backgroundApps.js   BackgroundAppsSection (D-Bus list), QuickSettingsBackgroundApps
                       (hides Quick Settings' toggle)
   placesMenu.js       two columns: bookmarks + MountMenuItems | quick links + More…
   placesLinks.js      recent (recently-used.xbel) or starred files (tinysparql)
   selection.js        SelectionWindow: force quit pick (MIT, from Logo Menu)
+  superHold.js        SuperHold: Super held alone, from the keymap's state-changed
 icons/EpictetusLogo.svg  default logo
 ```
 
@@ -339,15 +341,36 @@ icons/EpictetusLogo.svg  default logo
   (roles `epictetus-overview`, `-applications`, `-places`) at indices 0–2
   of the left box, so they come before Activities. Any `panelmenu-*` change
   destroys and rebuilds all of them.
-- An action button has no menu (`dontCreateMenu`), so `PanelMenu.Button`'s
-  click gesture is off; it adds its own `Clutter.ClickGesture` and handles
-  Return/space.
+- `PanelMenu.Button`'s click gesture is always off: a click runs the action
+  through its own `Clutter.ClickGesture` (and Return/space). A button whose
+  menu is turned off (`panelmenu-<button>-menu`) is created with
+  `dontCreateMenu`, so its `menu` is a `PopupDummyMenu`.
 - The background apps toggle is found at
   `Main.panel.statusArea.quickSettings._backgroundApps.quickSettingsItems[0]`;
   its `_syncVisibility` is overridden on the instance to keep it hidden, and
   restored (then re-run) when the menu goes.
 - A menu with no visible item doesn't open, so Places starts with "No
-  Bookmarks" until the asynchronous read finishes.
+  Bookmarks" until the asynchronous read finishes, and the Overview menu is
+  filled once before its first open.
+- Super held (`SuperHold`): windows keep the keyboard, so the shell sees
+  no key events. The seat keymap's `state-changed` fires on modifier changes
+  and `global.get_pointer()` gives the modifiers. After 500 ms with only
+  Super (MOD4) down and no button, the Applications menu opens with number
+  badges. A shell shortcut in the meantime (`filter-keybinding` on
+  `global.window_manager`) or a window grab cancels the hold. Releasing
+  Super after a hold would toggle the overview, so the next `overlay-key`
+  is filtered: that handler runs after the shell's own, so only for
+  bindings the shell lets through.
+- The badges are `St.Label`s attached to the favourite's grid cell (the grid
+  aligns them over its top right corner). With the menu's grab the shell's
+  `switch-to-application-N` is blocked, so the menu handles Super+1…9 itself.
+  `Super`+`0` is a keybinding (`panelmenu-force-quit-shortcut`) allowed in
+  POPUP mode too, so it works with any menu open. Force Quit belongs to the
+  feature, not the menu, so it works without the Applications menu.
+- Overview menu: windows not skipping the taskbar, in stable-sequence order,
+  grouped by workspace with a `PopupSeparatorMenuItem` between non-empty
+  groups; windows on all workspaces come last. Activating one calls
+  `Main.activateWindow`, which switches workspace.
 - Places columns: a `PopupMenuSection` whose box is turned horizontal and
   homogeneous, holding one section per column, so items keep the menu's
   signals and keyboard navigation. Its width (`.epictetus-places-menu`) is set

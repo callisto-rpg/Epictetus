@@ -164,7 +164,7 @@ function sizeRow(settings) {
     const scale = new Gtk.Scale({
         adjustment: new Gtk.Adjustment({
             lower: 50,
-            upper: 150,
+            upper: 250,
             step_increment: 5,
             page_increment: 10,
         }),

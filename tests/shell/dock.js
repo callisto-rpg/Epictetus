@@ -162,6 +162,9 @@ export async function run() {
     );
     await waitFor(() => global.workspace_manager.n_workspaces === 2, 'two workspaces');
     pointer = seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+    // The pointer starts at the top left, on the Epictetus menu's logo, whose
+    // windows menu would open on hover and take the clicks.
+    pointer.notify_absolute_motion(t(), primary().x + 100, primary().y + 300);
     if (Main.overview.visible) {
         Main.overview.hide();
         await waitFor(() => !Main.overview.visible, 'overview hidden');
@@ -556,6 +559,8 @@ export async function run() {
     assert(dock().height < defaultHeight, 'smaller dock');
     await assertSize(150, 72, 34);
     assert(dock().height > defaultHeight, 'larger dock');
+    await assertSize(250, 120, 54);
+    assert(dock().height > defaultHeight, 'largest dock');
     await assertSize(100, 48, 24);
     assert(dock().height === defaultHeight, 'default height back');
 

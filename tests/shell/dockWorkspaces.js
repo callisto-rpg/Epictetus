@@ -137,6 +137,9 @@ export async function run() {
     }
     const seat = Clutter.get_default_backend().get_default_seat();
     pointer = seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+    // The pointer starts at the top left, on the Epictetus menu's logo, whose
+    // windows menu would open on hover and take the clicks.
+    pointer.notify_absolute_motion(t(), 640, 400);
     keyboard = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
     const originalInsert = Main.wm.insertWorkspace;
 
