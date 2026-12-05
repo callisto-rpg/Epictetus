@@ -148,56 +148,150 @@ export async function run() {
     await waitFor(() => !thumbnails().visible, 'thumbnails hidden with the feature on');
     await hideOverview();
 
-    step('favourites under the search entry, part of the next workspace shown');
+    step('favourites at the top left, where the Applications menu shows them');
     const controls = Main.overview._overview._controls;
-    const favoritesRow = () =>
-        controls.get_children().find(c => c.name === 'epictetus-overview-favorites');
+    const overviewGrid = () =>
+        Main.layoutManager.overviewGroup
+            .get_children()
+            .find(c => c.name === 'epictetus-overview-favorites');
+    const space = () =>
+        controls
+            .get_children()
+            .find(c => c.name === 'epictetus-overview-favorites-space');
     const workspaceShare = () => {
         const view = controls._workspacesDisplay._workspacesViews[0];
         return view.getActiveWorkspace().allocation.get_width() / view.width;
     };
+    const entryY = () => Main.overview.searchEntry.get_transformed_position()[1];
+    const iconPositions = grid =>
+        grid.get_children().map(b => b.get_transformed_position().join(','));
+    settings.set_boolean('panelmenu-enabled', true);
+    await waitFor(
+        () => Main.panel.statusArea['epictetus-applications'],
+        'Applications button',
+    );
     await showOverview();
-    const row = favoritesRow();
-    assert(row, 'favourites row');
+    const grid = overviewGrid();
+    assert(grid, 'favourites grid');
     const favorites = AppFavorites.getAppFavorites().getFavorites();
     assert(favorites.length > 0, 'favourites to show');
-    assert(row.get_n_children() === favorites.length, 'one icon per favourite');
-    const children = controls.get_children();
+    assert(grid.get_n_children() === favorites.length, 'one icon per favourite');
+    assert(space()?.opacity === 0, 'old row space kept, invisible');
+    const [spaceY] = [space().get_transformed_position()[1]];
     assert(
-        children.indexOf(row) < children.indexOf(controls._workspacesDisplay),
-        'row under the workspaces, revealed by the zooming desktop',
+        spaceY >= entryY() + Main.overview.searchEntry.height,
+        'space under the entry',
     );
-    const [, entryY] = Main.overview.searchEntry.get_transformed_position();
-    const [, rowY] = row.get_transformed_position();
-    assert(rowY >= entryY + Main.overview.searchEntry.height, 'row under the entry');
-    const gridIconSize = controls._appDisplay._grid.layout_manager.iconSize;
+    const [entryX] = Main.overview.searchEntry.get_transformed_position();
+    const entryCentre = entryX + Main.overview.searchEntry.width / 2;
     assert(
-        row.get_child_at_index(0).icon.iconSize === gridIconSize,
-        `icons at the app grid's size (${gridIconSize})`,
+        Math.abs(entryCentre - global.stage.width / 2) <= 1,
+        `search entry centred (${entryCentre})`,
     );
     assert(
         workspaceShare() <= 0.65,
         `workspace at most 1.3 × half (${workspaceShare()})`,
     );
-    assert(row.visible && row.opacity === 255, 'row shown in the window picker');
-    Main.overview.searchEntry.set_text('a');
-    await waitFor(() => !row.visible, 'row hidden while searching');
-    Main.overview.searchEntry.set_text('');
-    await waitFor(() => row.visible && row.opacity === 255, 'row back after search');
-    controls.dash.showAppsButton.checked = true;
-    await waitFor(() => !row.visible, 'row hidden in the app grid');
-    controls.dash.showAppsButton.checked = false;
+    const closedPositions = iconPositions(grid);
+    const appsMenu = Main.panel.statusArea['epictetus-applications'].menu;
+    appsMenu.open(false);
+    await waitFor(() => appsMenu.isOpen, 'Applications menu open');
+    await Scripting.waitLeisure();
+    const menuGrid = appsMenu.box
+        .get_children()
+        .map(item =>
+            item.get_children().find(c => c.style_class === 'epictetus-favorites-grid'),
+        )
+        .find(g => g);
+    // The menu's grid may still wait for its first allocation.
     await waitFor(
-        () => row.visible && row.opacity === 255,
-        'row back in the window picker',
+        () => !iconPositions(menuGrid).join().includes('NaN'),
+        'menu grid laid out',
+    );
+    const menuPositions = iconPositions(menuGrid);
+    assert(
+        menuPositions.join(' ') === closedPositions.join(' '),
+        `icons exactly under the menu's (${menuPositions} vs ${closedPositions})`,
+    );
+    assert(
+        menuGrid.get_children().every((b, i) => {
+            const [w, h] = b.get_transformed_size();
+            const [ow, oh] = grid.get_child_at_index(i).get_transformed_size();
+            return w === ow && h === oh;
+        }),
+        "icons the same size as the menu's",
+    );
+    appsMenu.close(false);
+    assert(grid.visible && grid.opacity === 255, 'grid shown in the window picker');
+    const entryBefore = entryY();
+    Main.overview.searchEntry.set_text('a');
+    await Scripting.sleep(500);
+    assert(grid.visible && grid.opacity === 255, 'grid shown while searching');
+    assert(entryY() === entryBefore, 'entry still while searching');
+    Main.overview.searchEntry.set_text('');
+    controls.dash.showAppsButton.checked = true;
+    await Scripting.sleep(500);
+    assert(grid.visible && grid.opacity === 255, 'grid shown in the app grid');
+    assert(iconPositions(grid).join(' ') === closedPositions.join(' '), 'grid still');
+    const idsBefore = favorites.map(a => a.get_id());
+    const [first, second] = grid.get_children();
+    assert(
+        grid._delegate.acceptDrop(first._delegate, null, second.x + 1, second.y + 1),
+        'favourite dropped on the second one',
+    );
+    await waitFor(
+        () => AppFavorites.getAppFavorites().getFavorites()[1].get_id() === idsBefore[0],
+        'favourites reordered',
+    );
+    AppFavorites.getAppFavorites().moveFavoriteToPos(idsBefore[0], 0);
+    await Scripting.waitLeisure();
+    grid.get_child_at_index(0).emit('popup-menu');
+    await waitFor(
+        () =>
+            Main.uiGroup
+                .get_children()
+                .some(c => c.visible && c.has_style_class_name?.('app-menu')),
+        'app menu shown',
+    );
+    Main.overview.hide();
+    await Scripting.sleep(300);
+    Main.overview.show();
+    await Scripting.sleep(300);
+    controls.dash.showAppsButton.checked = true;
+    await Scripting.sleep(300);
+    controls.dash.showAppsButton.checked = false;
+    await Scripting.sleep(500);
+    const [, closedY] = grid.get_transformed_position();
+    settings.set_boolean('topbar-autohide', true);
+    settings.set_boolean('topbar-enabled', true);
+    await Scripting.sleep(200);
+    const autohidePositions = iconPositions(grid);
+    appsMenu.open(false);
+    await Scripting.sleep(100);
+    const autohideMenuPositions = iconPositions(menuGrid);
+    appsMenu.close(false);
+    assert(
+        autohidePositions.join(' ') === autohideMenuPositions.join(' '),
+        `autohidden top bar: icons exactly under the menu's (${autohidePositions} vs ${autohideMenuPositions})`,
+    );
+    assert(
+        grid.get_transformed_position()[1] === closedY,
+        'autohidden top bar: same place as with a fixed one',
+    );
+    settings.set_boolean('topbar-enabled', false);
+    await Scripting.sleep(200);
+    assert(
+        grid.get_transformed_position()[1] === closedY,
+        'back up with the top bar off',
     );
     settings.set_boolean('overview-enabled', false);
     await Scripting.sleep(100);
-    assert(!favoritesRow(), 'row gone with the feature off');
+    assert(!overviewGrid() && !space(), 'grid gone with the feature off');
     assert(workspaceShare() > 0.65, `workspace back to size (${workspaceShare()})`);
     settings.set_boolean('overview-enabled', true);
     await Scripting.sleep(100);
-    assert(favoritesRow(), 'row back with the feature on');
+    assert(overviewGrid(), 'grid back with the feature on');
+    settings.set_boolean('panelmenu-enabled', false);
     await hideOverview();
 
     step('window captions never show');

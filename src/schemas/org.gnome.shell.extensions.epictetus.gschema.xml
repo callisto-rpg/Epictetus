@@ -36,7 +36,7 @@
       </choices>
       <default>'calendar'</default>
       <summary>Menu unrolled by pulling the swipe down past the top bar</summary>
-      <description>“applications” and “places” are the Epictetus menu’s, and need it to show that menu. A swipe up rolls up any open top bar menu, whatever this is set to.</description>
+      <description>“applications” and “places” are the Epictetus menu’s, and need it to show that menu. A swipe up rolls up any open top bar menu, and a two-finger swipe left or right opens the next one that way, whatever this is set to.</description>
     </key>
     <key name="topbar-shortcut-enabled" type="b">
       <default>true</default>
@@ -59,6 +59,11 @@
       <range min="0.5" max="30"/>
       <default>3</default>
       <summary>Seconds the revealed top bar stays before hiding</summary>
+    </key>
+    <key name="topbar-hover-menus" type="b">
+      <default>true</default>
+      <summary>Open top bar menus on hover</summary>
+      <description>The shell's menus and those added by extensions open when their button is hovered.</description>
     </key>
     <key name="topbar-hide-workspace-switcher" type="b">
       <default>true</default>
@@ -84,28 +89,21 @@
     <key name="panelmenu-applications" type="b">
       <default>true</default>
       <summary>Show the Applications button</summary>
-    </key>
-    <key name="panelmenu-applications-action" type="s">
-      <choices>
-        <choice value="menu"/>
-        <choice value="app-grid"/>
-      </choices>
-      <default>'menu'</default>
-      <summary>What the Applications button does</summary>
-      <description>“menu”: favourites, force quit, system monitor and background apps (moved out of the system menu). “app-grid”: opens the app grid.</description>
+      <description>Hovering shows favourites, force quit, system monitor and background apps (moved out of the system menu). Clicking opens the app grid.</description>
     </key>
     <key name="panelmenu-places" type="b">
       <default>true</default>
       <summary>Show the Places button</summary>
+      <description>Hovering shows bookmarks and removable devices. Clicking opens the home folder in the file manager.</description>
     </key>
-    <key name="panelmenu-places-action" type="s">
+    <key name="panelmenu-places-links" type="s">
       <choices>
-        <choice value="menu"/>
-        <choice value="file-manager"/>
+        <choice value="recent"/>
+        <choice value="starred"/>
       </choices>
-      <default>'menu'</default>
-      <summary>What the Places button does</summary>
-      <description>“menu”: bookmarks and removable devices. “file-manager”: opens the home folder in the file manager.</description>
+      <default>'recent'</default>
+      <summary>Quick links in the Places menu</summary>
+      <description>The second column of the Places menu: the 7 most recent files, or the 7 most recently starred files, then More… to open that view in the file manager.</description>
     </key>
 
     <!--

@@ -312,7 +312,6 @@ export class Glass {
     #menuInjections = new InjectionManager();
     #signals = new SignalTracker();
     #dockSignals = new SignalTracker();
-    #searchSignals = new SignalTracker();
     /** @type {Set<Panel>} */
     #panels = new Set();
     #frameId = 0;
@@ -479,18 +478,10 @@ export class Glass {
     /** @param {boolean} search */
     setSearch(search) {
         this.#searchInjections.clear();
-        this.#searchSignals.disconnectAll();
         this.#removePanels('search');
         if (!search) return;
 
         this.#attachBehind(Main.overview.searchEntry, 'search', SEARCH_SHADE);
-        // The overview feature's favourites, under the search bar.
-        this.#watchChildren(
-            this.#searchSignals,
-            Main.overview._overview._controls,
-            'epictetus-overview-favorites',
-            icon => this.#attachTile(icon, 'search', {when: 'hover'}),
-        );
         const glass = this;
         const attachCard = (/** @type {any} */ results) =>
             glass.#attachBehind(results._container, 'search');
@@ -1039,7 +1030,6 @@ export class Glass {
     destroy() {
         this.#signals.disconnectAll();
         this.#dockSignals.disconnectAll();
-        this.#searchSignals.disconnectAll();
         this.#frameId = 0;
         this.#injections.clear();
         this.#folderInjections.clear();

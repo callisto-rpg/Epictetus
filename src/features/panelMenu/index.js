@@ -4,9 +4,9 @@
 /*
  * The Epictetus menu: at the left of the top bar, a logo button that
  * toggles the overview, an Applications button and a Places button. Each
- * can be hidden, and Applications and Places can run an action (app grid,
- * file manager) instead of showing their menu. While the Applications menu
- * is shown, it holds the background apps instead of Quick Settings.
+ * can be hidden. Hovering Applications or Places shows its menu, clicking
+ * opens the app grid or the file manager. While the Applications button is
+ * shown, its menu holds the background apps instead of Quick Settings.
  *
  * Inspired by Logo Menu (logomenu@aryan_k); see CREDITS.md.
  */
@@ -29,9 +29,8 @@ const KEYS = Object.freeze([
     'panelmenu-overview-button',
     'panelmenu-logo',
     'panelmenu-applications',
-    'panelmenu-applications-action',
     'panelmenu-places',
-    'panelmenu-places-action',
+    'panelmenu-places-links',
 ]);
 
 export default class PanelMenuFeature extends Feature {
@@ -74,33 +73,35 @@ export default class PanelMenuFeature extends Feature {
             });
             this._add('overview', {
                 name: _('Overview'),
+                label: _('Overview'),
                 icon,
                 action: () => runAction('overview'),
             });
         }
 
-        const appsMenu =
-            s.get_boolean('panelmenu-applications') &&
-            s.get_string('panelmenu-applications-action') === 'menu';
-        if (s.get_boolean('panelmenu-applications')) {
+        const apps = s.get_boolean('panelmenu-applications');
+        if (apps) {
             const button = this._add('applications', {
                 name: _('Applications'),
                 label: _('Applications'),
-                action: appsMenu ? undefined : () => runAction('app-grid'),
+                action: () => runAction('app-grid'),
+                menu: true,
             });
-            if (appsMenu) this._menus.push(new ApplicationsMenu(button.menu));
+            this._menus.push(new ApplicationsMenu(button.menu));
         }
-        if (appsMenu) this._backgroundApps.hide();
+        if (apps) this._backgroundApps.hide();
         else this._backgroundApps.restore();
 
         if (s.get_boolean('panelmenu-places')) {
-            const placesMenu = s.get_string('panelmenu-places-action') === 'menu';
             const button = this._add('places', {
                 name: _('Places'),
                 label: _('Places'),
-                action: placesMenu ? undefined : () => this._openFileManager(),
+                action: () => this._openFileManager(),
+                menu: true,
             });
-            if (placesMenu) this._menus.push(new PlacesMenu(button.menu));
+            this._menus.push(
+                new PlacesMenu(button.menu, s.get_string('panelmenu-places-links')),
+            );
         }
         this.debug(`buttons: ${this._buttons.length}`);
     }

@@ -15,7 +15,8 @@ a specific work-flow.
 
 - **Epictetus menu**: an Applications menu with shortcuts and a couple useful
   features (such as force quit) and a Places menu where folders and ejectable
-  drives are added for that classic GNOME vibe.
+  drives are added for that classic GNOME vibe, next to your recent or starred
+  files.
 
 - **Dock**: The dock is reinvented to allow easy navigation that respects your use
 - of multiple workspaces. It show both the apps on the current workspace and a hint

@@ -6,6 +6,7 @@
 // Any thrown error fails the run.
 
 import Clutter from 'gi://Clutter';
+import Shell from 'gi://Shell';
 import GLib from 'gi://GLib';
 import Graphene from 'gi://Graphene';
 
@@ -101,14 +102,17 @@ async function assertDesktopRestored(context) {
  *
  * @param {number} phase
  * @param {number} dy
+ * @param {number} [dx]
  * @returns {object}
  */
-function swipeEvent(phase, dy) {
+function swipeEvent(phase, dy, dx = 0) {
     return {
         type: () => Clutter.EventType.TOUCHPAD_SWIPE,
         get_gesture_phase: () => phase,
         get_touchpad_gesture_finger_count: () => 3,
-        get_gesture_motion_delta_unaccelerated: () => [0, dy],
+        get_gesture_motion_delta_unaccelerated: () => [dx, dy],
+        get_time: () => 0,
+        get_coords: () => [640, 360],
     };
 }
 
@@ -122,6 +126,25 @@ function swipe(gesture, moves, release = true) {
     gesture.handleEvent(swipeEvent(BEGIN, 0));
     for (const dy of moves) gesture.handleEvent(swipeEvent(UPDATE, dy));
     if (release) gesture.handleEvent(swipeEvent(END, 0));
+}
+
+/**
+ * A fake two-finger touchpad swipe (smooth scrolling, ended by 0, 0).
+ *
+ * @param {object} gesture - the feature's MenuSwitchGesture
+ * @param {number} dx - total scroll, positive is right without natural scrolling
+ * @param {number} [dy]
+ */
+function twoFingerSwipe(gesture, dx, dy = 0) {
+    const scroll = (/** @type {number} */ x, /** @type {number} */ y) =>
+        gesture.handleEvent({
+            type: () => Clutter.EventType.SCROLL,
+            get_scroll_direction: () => Clutter.ScrollDirection.SMOOTH,
+            get_scroll_source: () => Clutter.ScrollSource.FINGER,
+            get_scroll_delta: () => [x, y],
+        });
+    for (let i = 0; i < 4; i++) scroll(dx / 4, dy / 4);
+    scroll(0, 0);
 }
 
 export async function run() {
@@ -371,13 +394,52 @@ export async function run() {
     settings.set_string('topbar-swipe-menu', 'places');
     await unrollsAndRollsUp(Main.panel.statusArea['epictetus-places'].menu, 'Places');
 
-    step('Places opening the file manager: nothing to unroll');
-    settings.set_string('panelmenu-places-action', 'file-manager');
-    await waitFor(hidden, 'hidden before the pull', 3000);
-    swipe(gesture, longPull);
+    step('swiping left and right opens the next top bar menu that way');
+    const menuSwitch = feature._switchGesture;
+    // Scroll deltas follow the fingers only without natural scrolling.
+    const fingers = feature._touchpadSettings.get_boolean('natural-scroll') ? -1 : 1;
+    const appsMenu = Main.panel.statusArea['epictetus-applications'].menu;
+    const placesMenu = Main.panel.statusArea['epictetus-places'].menu;
+    placesMenu.open();
+    await waitFor(() => placesMenu.isOpen, 'Places open');
+    twoFingerSwipe(menuSwitch, fingers * -8);
+    await waitFor(() => appsMenu.isOpen && !placesMenu.isOpen, 'left: Applications');
+    twoFingerSwipe(menuSwitch, fingers * -8);
     await Scripting.sleep(300);
-    assert(!Main.panel.menuManager.activeMenu, 'no menu for an action button');
-    settings.reset('panelmenu-places-action');
+    assert(appsMenu.isOpen, 'nothing further left: Applications stays open');
+    twoFingerSwipe(menuSwitch, fingers * 8);
+    await waitFor(() => placesMenu.isOpen && !appsMenu.isOpen, 'right: Places');
+    twoFingerSwipe(menuSwitch, fingers * 8);
+    await waitFor(
+        () => Main.panel.menuManager.activeMenu === calendar,
+        'right again: the calendar, in the centre box',
+    );
+    twoFingerSwipe(menuSwitch, fingers);
+    await Scripting.sleep(300);
+    assert(calendar.isOpen, 'a short swipe switches nothing');
+    twoFingerSwipe(menuSwitch, 0, 8);
+    await Scripting.sleep(300);
+    assert(calendar.isOpen, 'a vertical swipe switches nothing');
+    step('three fingers sideways switch workspaces under an open menu');
+    const tracker = Main.wm._workspaceAnimation._swipeTracker;
+    const modes = tracker._allowedModes;
+    assert(modes & Shell.ActionMode.POPUP, 'workspace swipe allowed with a menu open');
+    const {BEGIN, UPDATE, END} = Clutter.TouchpadGesturePhase;
+    feature._forwardWorkspaceSwipe(swipeEvent(BEGIN, 0));
+    for (let i = 0; i < 5; i++) feature._forwardWorkspaceSwipe(swipeEvent(UPDATE, 1, 10));
+    assert(Main.wm._workspaceAnimation._switchData, 'workspace swipe under way');
+    assert(calendar.isOpen, 'menu open during the swipe');
+    // The swipe holds its own grab now: the stage gets the rest.
+    tracker._touchpadGesture._handleEvent(global.stage, swipeEvent(END, 0));
+    await waitFor(() => !Main.wm._workspaceAnimation._switchData, 'swipe ended');
+    assert(calendar.isOpen, 'menu still open after the swipe');
+    assert(Main.actionMode === Shell.ActionMode.POPUP, 'the menu has its grab back');
+    calendar.close();
+    await waitFor(() => !calendar.isOpen, 'calendar closed');
+    assert(
+        !(tracker._allowedModes & Shell.ActionMode.POPUP),
+        'workspace swipe modes restored once the menu closes',
+    );
 
     step('disabled: no menu, but a swipe up still closes an open one');
     settings.set_string('topbar-swipe-menu', 'none');
@@ -447,6 +509,34 @@ export async function run() {
         Main.extensionManager.enableExtension(UUID);
         await waitFor(hidden, 'extension enabled: hidden');
     }
+
+    step('menus open on hover');
+    settings.set_boolean('topbar-autohide', false);
+    await waitFor(shown, 'panel shown without autohide');
+    const mouse = pointer();
+    const dateMenu = Main.panel.statusArea.dateMenu;
+    const hoverDateMenu = async () => {
+        mouse.notify_absolute_motion(now(), primary().x + 1, primary().y + 300);
+        await Scripting.sleep(50);
+        const [menuX, menuY] = dateMenu.get_transformed_position();
+        mouse.notify_absolute_motion(
+            now(),
+            menuX + dateMenu.width / 2,
+            menuY + dateMenu.height / 2,
+        );
+        await Scripting.sleep(20);
+        mouse.notify_relative_motion(now(), 2, 0);
+    };
+    await hoverDateMenu();
+    await waitFor(() => dateMenu.menu.isOpen, 'date menu opened by hover');
+    dateMenu.menu.close();
+    settings.set_boolean('topbar-hover-menus', false);
+    await hoverDateMenu();
+    await Scripting.sleep(400);
+    assert(!dateMenu.menu.isOpen, 'no hover opening with the option off');
+    settings.reset('topbar-hover-menus');
+    settings.reset('topbar-autohide');
+    mouse.notify_absolute_motion(now(), primary().x + 1, primary().y + 300);
 
     settings.set_boolean('topbar-enabled', false);
     await waitFor(shown, 'final: feature off');

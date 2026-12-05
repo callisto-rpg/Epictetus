@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: 2026 callisto-rpg
 
 /*
- * The Places menu: GTK bookmarks, then mounted removable devices with an
- * eject button.
+ * The Places menu, in two columns: GTK bookmarks and mounted removable
+ * devices with an eject button, then the quick links (recent or starred
+ * files) with a More… item opening their view in the file manager.
  *
  * Adapted from GNOME Shell Extensions 50.4 (GPL-2.0-or-later):
  * - Places Status Indicator, placeDisplay.js: reading the bookmarks file,
@@ -24,6 +25,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as ShellMountOperation from 'resource:///org/gnome/shell/ui/shellMountOperation.js';
 
+import {LINK_SOURCES, existingFiles, openView} from './placesLinks.js';
 import {SignalTracker} from '../../core/signalTracker.js';
 
 Gio._promisify(Gio.AppInfo, 'launch_default_for_uri_async');
@@ -192,8 +194,8 @@ class MountMenuItem extends PopupMenu.PopupBaseMenuItem {
 }
 
 /**
- * Fills `menu` and keeps it up to date until destroy(). Bookmarks are read
- * each time the menu opens.
+ * Fills `menu` and keeps it up to date until destroy(). Bookmarks and quick
+ * links are read each time the menu opens.
  */
 export class PlacesMenu {
     #signals = new SignalTracker();
@@ -201,20 +203,40 @@ export class PlacesMenu {
     #bookmarks = new PopupMenu.PopupMenuSection();
     #devices = new PopupMenu.PopupMenuSection();
     #separator = new PopupMenu.PopupSeparatorMenuItem();
+    #links = new PopupMenu.PopupMenuSection();
+    #linkSource;
     #reading = 0;
 
-    /** @param {PopupMenu.PopupMenu} menu */
-    constructor(menu) {
+    /**
+     * @param {PopupMenu.PopupMenu} menu
+     * @param {keyof typeof LINK_SOURCES} links - the second column
+     */
+    constructor(menu, links) {
         this.#menu = menu;
-        menu.addMenuItem(this.#bookmarks);
-        menu.addMenuItem(this.#separator);
-        menu.addMenuItem(this.#devices);
+        this.#linkSource = LINK_SOURCES[links] ?? LINK_SOURCES.recent;
+        menu.box.add_style_class_name('epictetus-places-menu');
+
+        const columns = new PopupMenu.PopupMenuSection();
+        columns.box.orientation = Clutter.Orientation.HORIZONTAL;
+        columns.box.layout_manager.homogeneous = true;
+        menu.addMenuItem(columns);
+
+        const places = new PopupMenu.PopupMenuSection();
+        columns.addMenuItem(places);
+        places.addMenuItem(this.#bookmarks);
+        places.addMenuItem(this.#separator);
+        places.addMenuItem(this.#devices);
+
+        const quickLinks = new PopupMenu.PopupMenuSection();
+        columns.addMenuItem(quickLinks);
+        quickLinks.addMenuItem(this.#links);
+        quickLinks.addAction(_('More…'), event => this.#openView(event.get_time()));
 
         this.#signals.connect(menu, 'open-state-changed', (_menu, open) => {
-            if (open) this.#syncBookmarks();
+            if (open) this.#sync();
         });
         this.#addNoBookmarks();
-        this.#syncBookmarks();
+        this.#sync();
 
         const monitor = Gio.VolumeMonitor.get();
         this.#signals.connect(monitor, 'mount-added', (_monitor, mount) =>
@@ -235,9 +257,12 @@ export class PlacesMenu {
         this.#menu.removeAll();
     }
 
-    async #syncBookmarks() {
+    async #sync() {
         const reading = ++this.#reading;
-        const bookmarks = await readBookmarks();
+        const [bookmarks, links] = await Promise.all([
+            readBookmarks(),
+            this.#linkSource.read().then(existingFiles),
+        ]);
         if (reading !== this.#reading) return;
 
         this.#bookmarks.removeAll();
@@ -250,6 +275,33 @@ export class PlacesMenu {
             );
         }
         if (!bookmarks.length) this.#addNoBookmarks();
+
+        this.#links.removeAll();
+        for (const {file, name, icon} of links)
+            this.#links.addAction(
+                name,
+                event => launch(file, name, event.get_time()),
+                icon,
+            );
+        if (!links.length) {
+            const empty =
+                this.#linkSource === LINK_SOURCES.starred
+                    ? _('No Starred Files')
+                    : _('No Recent Files');
+            this.#links.addMenuItem(
+                new PopupMenu.PopupMenuItem(empty, {reactive: false}),
+            );
+        }
+    }
+
+    /** @param {number} timestamp */
+    #openView(timestamp) {
+        Main.overview.hide();
+        try {
+            openView(this.#linkSource.viewUri, timestamp);
+        } catch (e) {
+            Main.notifyError(_('Failed to open the file manager'), e.message);
+        }
     }
 
     /** Also the first content: an empty menu doesn't open. */

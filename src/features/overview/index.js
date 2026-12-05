@@ -4,8 +4,8 @@
 /*
  * Overview tweaks: open the overview at login, and whenever the active
  * workspace changes to one without windows. Optionally hide the workspace
- * thumbnails. Window captions never show. The favourite apps sit under the
- * search entry, as big as the app grid's icons, and the workspace is small
+ * thumbnails. Window captions never show. The favourite apps sit at the top
+ * left, where the Applications menu shows them, and the workspace is small
  * enough to show part of each neighbour.
  */
 
@@ -21,7 +21,7 @@ import {ThumbnailsBox} from 'resource:///org/gnome/shell/ui/workspaceThumbnail.j
 import {WorkspacesView} from 'resource:///org/gnome/shell/ui/workspacesView.js';
 
 import {Feature} from '../../core/feature.js';
-import {FavoritesRow} from './favoritesRow.js';
+import {OverviewFavorites} from './favorites.js';
 
 /** The workspace's size relative to one leaving half of each neighbour visible. */
 const WORKSPACE_SCALE = 1.3;
@@ -31,7 +31,7 @@ export default class OverviewFeature extends Feature {
     #injections = new InjectionManager();
     #captionInjections = new InjectionManager();
     #workspaceInjections = new InjectionManager();
-    /** @type {FavoritesRow | null} */
+    /** @type {OverviewFavorites | null} */
     #favorites = null;
     /** The shell's own start-in-overview choice, while we override it. */
     #startInOverview = /** @type {boolean | null} */ (null);
@@ -52,7 +52,10 @@ export default class OverviewFeature extends Feature {
         );
         this.#syncThumbnails();
         this.#hideCaptions();
-        this.#favorites = new FavoritesRow();
+        this.#favorites = new OverviewFavorites();
+        this.onSettingsChanged(['topbar-enabled', 'topbar-autohide'], () =>
+            this.#favorites?.queuePlace(),
+        );
         this.#shrinkWorkspace();
         this.debug('enabled');
     }
