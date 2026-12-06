@@ -711,6 +711,43 @@ export async function run() {
     await Scripting.sleep(200);
     assert(switchWallpapers().fixed, 'feature on: locked');
 
+    step('parallax: the wallpaper is enlarged and panned while on');
+    const desktopWallpaper = () => Main.layoutManager._bgManagers[0].backgroundActor;
+    const switchWallpaperScale = () => {
+        const animation = Main.wm._workspaceAnimation;
+        animation._prepareWorkspaceSwitch([0]);
+        const [group] = animation._switchData.monitors;
+        const [actor] = group.get_first_child().get_first_child().get_children();
+        const scale = actor.scale_x;
+        animation._finishWorkspaceSwitch(animation._switchData);
+        return scale;
+    };
+    assert(desktopWallpaper().scale_x === 1, 'off by default');
+    settings.set_boolean('shellstyle-parallax', true);
+    assert(desktopWallpaper().scale_x > 1, 'on: desktop wallpaper enlarged');
+    const panned = global.workspace_manager.n_workspaces > 1;
+    assert(
+        desktopWallpaper().translation_x > 0 === panned,
+        'on: first workspace shows the left edge',
+    );
+    assert(switchWallpaperScale() > 1, 'on: the switch animation wallpaper too');
+    settings.set_boolean('shellstyle-lock-wallpaper', false);
+    assert(desktopWallpaper().scale_x === 1, 'needs Lock Wallpaper');
+    settings.reset('shellstyle-lock-wallpaper');
+    assert(desktopWallpaper().scale_x > 1, 'lock on again: parallax back');
+    for (let i = 0; i < 3; i++) {
+        Main.extensionManager.disableExtension(UUID);
+        Main.extensionManager.enableExtension(UUID);
+    }
+    await Scripting.sleep(200);
+    await showOverview();
+    await hideOverview();
+    settings.reset('shellstyle-parallax');
+    assert(
+        desktopWallpaper().scale_x === 1 && desktopWallpaper().translation_x === 0,
+        'off: desktop wallpaper restored',
+    );
+
     step('toggle the feature and the extension');
     for (let i = 0; i < 5; i++) {
         settings.set_boolean('shellstyle-enabled', false);

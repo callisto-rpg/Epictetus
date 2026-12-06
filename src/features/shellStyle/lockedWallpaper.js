@@ -17,8 +17,11 @@ import {
 
 export class LockedWallpaper {
     #injections = new InjectionManager();
+    /** @type {import('./parallax.js').Parallax | null} pans the wallpaper drawn here */
+    parallax = null;
 
     constructor() {
+        const owner = this;
         this.#injections.overrideMethod(
             WorkspaceGroup.prototype,
             '_createBackground',
@@ -37,10 +40,9 @@ export class LockedWallpaper {
                     original.call(this, monitor, ...args);
                     // Below the sliding workspaces, and destroyed with them.
                     const workspace = global.workspace_manager.get_active_workspace();
-                    this.insert_child_below(
-                        new WorkspaceBackground(workspace, monitor),
-                        null,
-                    );
+                    const background = new WorkspaceBackground(workspace, monitor);
+                    this.insert_child_below(background, null);
+                    owner.parallax?.track(background.get_first_child());
                 },
         );
     }

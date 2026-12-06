@@ -9,7 +9,8 @@
  * menus (shellstyle-glass-menus). The dock's workspace buttons can be glass
  * too (dock-follow-overview-theme). The shell can stay dark while apps are
  * light (shellstyle-dark). The wallpaper can stay in place while switching
- * workspaces (shellstyle-lock-wallpaper).
+ * workspaces (shellstyle-lock-wallpaper), panning slightly with them
+ * (shellstyle-parallax).
  */
 
 import St from 'gi://St';
@@ -21,6 +22,7 @@ import {Backdrop} from './backdrop.js';
 import {DarkTheme, darkStylesheet} from './darkTheme.js';
 import {Glass} from './glass.js';
 import {LockedWallpaper} from './lockedWallpaper.js';
+import {Parallax} from './parallax.js';
 
 export default class ShellStyleFeature extends Feature {
     /** @type {Backdrop | null} */
@@ -31,6 +33,8 @@ export default class ShellStyleFeature extends Feature {
     #darkTheme = null;
     /** @type {LockedWallpaper | null} */
     #lockedWallpaper = null;
+    /** @type {Parallax | null} */
+    #parallax = null;
 
     enable() {
         this.onSettingsChanged(
@@ -82,7 +86,7 @@ export default class ShellStyleFeature extends Feature {
         this.signals.connect(St.Settings.get(), 'notify::color-scheme', () =>
             this.#rebuild(),
         );
-        this.onSettingsChanged(['shellstyle-lock-wallpaper'], () =>
+        this.onSettingsChanged(['shellstyle-lock-wallpaper', 'shellstyle-parallax'], () =>
             this.#syncLockedWallpaper(),
         );
         this.#syncLockedWallpaper();
@@ -92,6 +96,8 @@ export default class ShellStyleFeature extends Feature {
     }
 
     disable() {
+        this.#parallax?.destroy();
+        this.#parallax = null;
         this.#lockedWallpaper?.destroy();
         this.#lockedWallpaper = null;
         this.#teardown();
@@ -130,6 +136,7 @@ export default class ShellStyleFeature extends Feature {
                 darkGlass: this.settings.get_boolean('shellstyle-dark-glass'),
             });
         }
+        this.#trackBackdrop();
         this.debug(`blur ${blur}, glass ${glass}`);
     }
 
@@ -147,6 +154,24 @@ export default class ShellStyleFeature extends Feature {
         } else if (!lock && this.#lockedWallpaper) {
             this.#lockedWallpaper.destroy();
             this.#lockedWallpaper = null;
+        }
+        const parallax = lock && this.settings.get_boolean('shellstyle-parallax');
+        if (parallax && !this.#parallax) {
+            this.#parallax = new Parallax();
+            this.#trackBackdrop();
+        } else if (!parallax && this.#parallax) {
+            this.#parallax.destroy();
+            this.#parallax = null;
+        }
+        if (this.#lockedWallpaper) this.#lockedWallpaper.parallax = this.#parallax;
+    }
+
+    #trackBackdrop() {
+        if (!this.#parallax || !this.#backdrop) return;
+        for (const monitor of Main.layoutManager.monitors) {
+            const layers = this.#backdrop.layers(monitor.index);
+            if (layers) this.#parallax.track(layers.backdrop);
+            if (layers?.frost) this.#parallax.track(layers.frost);
         }
     }
 

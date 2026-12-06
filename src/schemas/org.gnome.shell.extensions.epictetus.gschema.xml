@@ -518,6 +518,11 @@
       <summary>Lock the wallpaper</summary>
       <description>The wallpaper stays in place while switching workspaces: only the windows slide.</description>
     </key>
+    <key name="shellstyle-parallax" type="b">
+      <default>false</default>
+      <summary>Parallax wallpaper</summary>
+      <description>With the wallpaper locked, it pans slightly as workspaces switch, on the desktop and in the overview, and as app grid pages turn.</description>
+    </key>
     <key name="shellstyle-glass-workspaces" type="b">
       <default>true</default>
       <summary>Glass workspaces</summary>
