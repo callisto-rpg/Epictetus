@@ -7,6 +7,7 @@
 
 import Clutter from 'gi://Clutter';
 import Shell from 'gi://Shell';
+import St from 'gi://St';
 import GLib from 'gi://GLib';
 import Graphene from 'gi://Graphene';
 
@@ -545,10 +546,28 @@ export async function run() {
 
     step('panel height: a percent of the theme height, restored when off');
     const themeHeight = Main.panel.height;
+    // The theme sizes status icons in em: they follow the panel's font.
+    const findIcon = actor =>
+        actor instanceof St.Icon
+            ? actor
+            : actor.get_children().reduce((found, c) => found ?? findIcon(c), null);
+    const icon = findIcon(Main.panel.statusArea.quickSettings);
+    const iconSize = () => icon?.get_theme_node().get_length('icon-size') ?? 0;
+    const themeIconSize = iconSize();
+    const fontSize = () => Main.panel.get_theme_node().get_font().get_size();
+    const themeFontSize = fontSize();
     settings.set_int('topbar-height', 200);
     await waitFor(
         () => Math.abs(Main.panel.height - 2 * themeHeight) <= 1,
         `twice the height (${Main.panel.height}, theme ${themeHeight})`,
+    );
+    assert(
+        Math.abs(fontSize() - 2 * themeFontSize) <= themeFontSize / 50,
+        `twice the font (${fontSize()}, theme ${themeFontSize})`,
+    );
+    assert(
+        themeIconSize > 0 && iconSize() >= 1.9 * themeIconSize,
+        `icons grow (${iconSize()}, theme ${themeIconSize})`,
     );
     settings.set_int('topbar-height', 150);
     await waitFor(
@@ -565,6 +584,7 @@ export async function run() {
     );
     settings.reset('topbar-height');
     await waitFor(() => Main.panel.height === themeHeight, 'reset: theme height');
+    assert(fontSize() === themeFontSize, 'reset: theme font');
 
     settings.set_boolean('topbar-enabled', false);
     await waitFor(shown, 'final: feature off');

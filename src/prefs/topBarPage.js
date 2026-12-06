@@ -60,7 +60,7 @@ function spinRow(settings, key, {title, subtitle, lower, upper, step, digits = 0
  */
 export function buildTopBarPage(settings) {
     const page = new Adw.PreferencesPage({
-        title: _('Top bar'),
+        title: _('Panel'),
         icon_name: 'go-top-symbolic',
     });
     const bindEnabled = (widget, key = 'topbar-enabled') =>
@@ -69,8 +69,8 @@ export function buildTopBarPage(settings) {
     const revealGroup = new Adw.PreferencesGroup({
         title: _('Reveal on the Desktop'),
         description: _(
-            'The top bar is hidden on the desktop and shown in the overview. ' +
-                'Turn on “Top bar tweaks” in Main to use these settings.',
+            'The panel is hidden on the desktop and shown in the overview. ' +
+                'Turn on “Panel tweaks” in Main to use these settings.',
         ),
     });
     bindEnabled(revealGroup);
@@ -80,7 +80,7 @@ export function buildTopBarPage(settings) {
             settings,
             'topbar-autohide',
             _('Autohide'),
-            _('When off, the top bar stays visible and the other settings still apply.'),
+            _('When off, the panel stays visible and the other settings still apply.'),
         ),
     );
 
@@ -142,7 +142,7 @@ export function buildTopBarPage(settings) {
     hideGroup.add(
         spinRow(settings, 'topbar-hide-delay', {
             title: _('Hide after'),
-            subtitle: _('Seconds the revealed top bar stays'),
+            subtitle: _('Seconds the revealed panel stays'),
             lower: 0.5,
             upper: 30,
             step: 0.5,
@@ -161,7 +161,7 @@ export function buildTopBarPage(settings) {
             settings,
             'topbar-hover-menus',
             _('Open Menus on Hover'),
-            _('Top bar menus, including those of other extensions, open when hovered.'),
+            _('Panel menus, including those of other extensions, open when hovered.'),
         ),
     );
     buttonsGroup.add(
@@ -169,7 +169,7 @@ export function buildTopBarPage(settings) {
             settings,
             'topbar-hide-workspace-switcher',
             _('Hide Workspace Switcher'),
-            _('The workspace dots at the left of the top bar.'),
+            _('The workspace dots at the left of the panel.'),
         ),
     );
     page.add(buttonsGroup);
@@ -195,7 +195,7 @@ function buildMenuGroup(settings) {
             settings,
             'panelmenu-overview-button',
             _('Show Overview Button'),
-            _('A logo at the left of the top bar. Click for the overview.'),
+            _('A logo at the left of the panel. Click for the overview.'),
         ),
     );
     const logoRow = buildLogoRow(settings);
@@ -378,7 +378,7 @@ function heightRow(settings) {
     );
     const row = new Adw.ActionRow({
         title: _('Increase panel height'),
-        subtitle: _('In percent of the default height.'),
+        subtitle: _('In percent of the default height. Icons and text grow with it.'),
     });
     row.add_suffix(scale);
     return row;

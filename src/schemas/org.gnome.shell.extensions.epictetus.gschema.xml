@@ -11,16 +11,16 @@
       <description>Write diagnostic messages to the system journal.</description>
     </key>
 
-    <!-- Top bar -->
+    <!-- Panel -->
     <key name="topbar-enabled" type="b">
       <default>true</default>
-      <summary>Enable the top bar feature</summary>
-      <description>Hide the top bar on the desktop and show it in the overview.</description>
+      <summary>Enable the panel feature</summary>
+      <description>Hide the panel on the desktop and show it in the overview.</description>
     </key>
     <key name="topbar-autohide" type="b">
       <default>true</default>
-      <summary>Hide the top bar on the desktop</summary>
-      <description>Off: the top bar stays shown, and the other top bar options still apply.</description>
+      <summary>Hide the panel on the desktop</summary>
+      <description>Off: the panel stays shown, and the other panel options still apply.</description>
     </key>
     <key name="topbar-gesture-enabled" type="b">
       <default>true</default>
@@ -35,8 +35,8 @@
         <choice value="system"/>
       </choices>
       <default>'calendar'</default>
-      <summary>Menu unrolled by pulling the swipe down past the top bar</summary>
-      <description>“applications” and “places” are the Epictetus menu’s, and need it to show that menu. A swipe up rolls up any open top bar menu, and a two-finger swipe left or right opens the next one that way, whatever this is set to.</description>
+      <summary>Menu unrolled by pulling the swipe down past the panel</summary>
+      <description>“applications” and “places” are the Epictetus menu’s, and need it to show that menu. A swipe up rolls up any open panel menu, and a two-finger swipe left or right opens the next one that way, whatever this is set to.</description>
     </key>
     <key name="topbar-shortcut-enabled" type="b">
       <default>true</default>
@@ -44,7 +44,7 @@
     </key>
     <key name="topbar-shortcut" type="as">
       <default><![CDATA[['<Super>z']]]></default>
-      <summary>Keyboard shortcut that shows or hides the top bar</summary>
+      <summary>Keyboard shortcut that shows or hides the panel</summary>
     </key>
     <key name="topbar-pressure-enabled" type="b">
       <default>true</default>
@@ -58,30 +58,30 @@
     <key name="topbar-hide-delay" type="d">
       <range min="0.5" max="30"/>
       <default>3</default>
-      <summary>Seconds the revealed top bar stays before hiding</summary>
+      <summary>Seconds the revealed panel stays before hiding</summary>
     </key>
     <key name="topbar-hover-menus" type="b">
       <default>true</default>
-      <summary>Open top bar menus on hover</summary>
+      <summary>Open panel menus on hover</summary>
       <description>The shell's menus and those added by extensions open when their button is hovered.</description>
     </key>
     <key name="topbar-height" type="i">
       <range min="100" max="250"/>
       <default>100</default>
-      <summary>Top bar height</summary>
-      <description>Percent of the theme's top bar height.</description>
+      <summary>Panel height</summary>
+      <description>Percent of the theme's panel height.</description>
     </key>
     <key name="topbar-hide-workspace-switcher" type="b">
       <default>true</default>
       <summary>Hide the workspace switcher button</summary>
-      <description>The workspace dots at the left of the top bar, which open the overview.</description>
+      <description>The workspace dots at the left of the panel, which open the overview.</description>
     </key>
 
-    <!-- Epictetus menu: buttons at the left of the top bar -->
+    <!-- Epictetus menu: buttons at the left of the panel -->
     <key name="panelmenu-enabled" type="b">
       <default>true</default>
       <summary>Enable the Epictetus menu</summary>
-      <description>Overview, Applications and Places buttons at the left of the top bar.</description>
+      <description>Overview, Applications and Places buttons at the left of the panel.</description>
     </key>
     <key name="panelmenu-overview-button" type="b">
       <default>true</default>
@@ -513,6 +513,11 @@
       <summary>Darken the overview background</summary>
       <description>In percent, reached once the overview is fully open.</description>
     </key>
+    <key name="shellstyle-lock-wallpaper" type="b">
+      <default>true</default>
+      <summary>Lock the wallpaper</summary>
+      <description>The wallpaper stays in place while switching workspaces: only the windows slide.</description>
+    </key>
     <key name="shellstyle-glass-workspaces" type="b">
       <default>true</default>
       <summary>Glass workspaces</summary>
@@ -557,7 +562,7 @@
     <key name="shellstyle-dark" type="b">
       <default>true</default>
       <summary>Dark shell style</summary>
-      <description>The shell (menus, dock, top bar, notifications) uses its dark style even when the light style is chosen. Apps keep the chosen style.</description>
+      <description>The shell (menus, dock, panel, notifications) uses its dark style even when the light style is chosen. Apps keep the chosen style.</description>
     </key>
 
   </schema>

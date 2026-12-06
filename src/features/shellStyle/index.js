@@ -8,7 +8,8 @@
  * (shellstyle-glass-app-folders, shellstyle-glass-search) and the shell's
  * menus (shellstyle-glass-menus). The dock's workspace buttons can be glass
  * too (dock-follow-overview-theme). The shell can stay dark while apps are
- * light (shellstyle-dark).
+ * light (shellstyle-dark). The wallpaper can stay in place while switching
+ * workspaces (shellstyle-lock-wallpaper).
  */
 
 import St from 'gi://St';
@@ -19,6 +20,7 @@ import {Feature} from '../../core/feature.js';
 import {Backdrop} from './backdrop.js';
 import {DarkTheme, darkStylesheet} from './darkTheme.js';
 import {Glass} from './glass.js';
+import {LockedWallpaper} from './lockedWallpaper.js';
 
 export default class ShellStyleFeature extends Feature {
     /** @type {Backdrop | null} */
@@ -27,6 +29,8 @@ export default class ShellStyleFeature extends Feature {
     #glass = null;
     /** @type {DarkTheme | null} */
     #darkTheme = null;
+    /** @type {LockedWallpaper | null} */
+    #lockedWallpaper = null;
 
     enable() {
         this.onSettingsChanged(
@@ -78,12 +82,18 @@ export default class ShellStyleFeature extends Feature {
         this.signals.connect(St.Settings.get(), 'notify::color-scheme', () =>
             this.#rebuild(),
         );
+        this.onSettingsChanged(['shellstyle-lock-wallpaper'], () =>
+            this.#syncLockedWallpaper(),
+        );
+        this.#syncLockedWallpaper();
         this.#syncDark();
         this.#rebuild();
         this.debug('enabled');
     }
 
     disable() {
+        this.#lockedWallpaper?.destroy();
+        this.#lockedWallpaper = null;
         this.#teardown();
         this.#darkTheme?.destroy();
         this.#darkTheme = null;
@@ -128,6 +138,16 @@ export default class ShellStyleFeature extends Feature {
         this.#glass = null;
         this.#backdrop?.destroy();
         this.#backdrop = null;
+    }
+
+    #syncLockedWallpaper() {
+        const lock = this.settings.get_boolean('shellstyle-lock-wallpaper');
+        if (lock && !this.#lockedWallpaper) {
+            this.#lockedWallpaper = new LockedWallpaper();
+        } else if (!lock && this.#lockedWallpaper) {
+            this.#lockedWallpaper.destroy();
+            this.#lockedWallpaper = null;
+        }
     }
 
     #syncDark() {

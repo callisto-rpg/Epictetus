@@ -18,6 +18,7 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
+import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
@@ -227,15 +228,25 @@ export default class TopBarFeature extends Feature {
         if (switcher) switcher.visible = !hide;
     }
 
-    /** Scales the theme's panel height by topbar-height percent. */
+    /**
+     * Scales the theme's panel height and font by topbar-height percent. The
+     * theme sizes the panel's labels, icons and workspace dots in em, so they
+     * grow with the font.
+     */
     _syncHeight() {
         const scale = this.settings.get_int('topbar-height') / 100;
         if (this._heightSet) Main.panel.style = null;
         this._heightSet = false;
         if (scale === 1) return;
-        const height = Main.panel.get_theme_node().get_height();
+        const node = Main.panel.get_theme_node();
+        const height = node.get_height();
         if (height <= 0) return;
-        Main.panel.style = `height: ${Math.round(height * scale)}px;`;
+        const font = node.get_font();
+        const size = (font.get_size() / Pango.SCALE) * scale;
+        const unit = font.get_size_is_absolute() ? 'px' : 'pt';
+        Main.panel.style =
+            `height: ${Math.round(height * scale)}px; ` +
+            `font-size: ${size.toFixed(2)}${unit};`;
         this._heightSet = true;
     }
 

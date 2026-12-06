@@ -227,8 +227,22 @@ export class PlacesMenu {
         places.addMenuItem(this.#separator);
         places.addMenuItem(this.#devices);
 
+        // The theme's separator, standing up, so it takes the theme's colour.
+        const secondColumn = new PopupMenu.PopupMenuSection();
+        secondColumn.box.orientation = Clutter.Orientation.HORIZONTAL;
+        secondColumn.box.add_child(
+            new St.Bin({
+                style_class: 'popup-separator-menu-item epictetus-column-separator',
+                child: new St.Widget({
+                    style_class: 'popup-separator-menu-item-separator',
+                    y_expand: true,
+                }),
+            }),
+        );
+        columns.addMenuItem(secondColumn);
         const quickLinks = new PopupMenu.PopupMenuSection();
-        columns.addMenuItem(quickLinks);
+        quickLinks.box.x_expand = true;
+        secondColumn.addMenuItem(quickLinks);
         quickLinks.addMenuItem(this.#links);
         quickLinks.addAction(_('More…'), event => this.#openView(event.get_time()));
 

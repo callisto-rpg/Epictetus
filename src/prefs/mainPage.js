@@ -42,7 +42,7 @@ const PRESETS = Object.freeze({
     }),
     television: Object.freeze({
         'topbar-autohide': ['b', false],
-        'topbar-height': ['i', 200],
+        'topbar-height': ['i', 120],
         'topbar-gesture-enabled': ['b', false],
         'topbar-hover-menus': ['b', false],
         'dock-new-workspace-buttons': ['b', true],
@@ -138,13 +138,13 @@ export function buildMainPage(prefs, settings) {
     const features = [
         [
             'topbar-enabled',
-            _('Top bar tweaks'),
-            _('Hide the top bar on the desktop and reveal it on demand.'),
+            _('Panel tweaks'),
+            _('Hide the panel on the desktop and reveal it on demand.'),
         ],
         [
             'panelmenu-enabled',
             _('Epictetus menu'),
-            _('Overview, Applications and Places buttons at the left of the top bar.'),
+            _('Overview, Applications and Places buttons at the left of the panel.'),
         ],
         [
             'dock-enabled',
