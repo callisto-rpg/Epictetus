@@ -120,6 +120,15 @@
     width: 360px;
 }
 
+/* Between the two columns of the Places menu. */
+.epictetus-column-separator {
+    margin: 6px 0;
+}
+
+.epictetus-column-separator .popup-separator-menu-item-separator {
+    width: 1px;
+}
+
 /* Long window titles are ellipsized rather than widening the menu. */
 .epictetus-window-item StLabel {
     max-width: 360px;

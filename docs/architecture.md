@@ -71,10 +71,11 @@ EpictetusPreferences.fillPreferencesWindow(window)
            (prefs/choiceRow.js):  combo row for string keys with <choices>
   Overview (prefs/overviewPage.js): at login, on an empty workspace;
                                    sensitive ← overview-enabled
-  Theme    (prefs/themePage.js):   every shellstyle-* option (blur, darken, glass
-                                   and its blur level, tint, app grid, search,
-                                   menus, dark glass, dark shell, windows behind
-                                   the glass); sensitive ← shellstyle-enabled.
+  Theme    (prefs/themePage.js):   every shellstyle-* option (blur, darken, lock
+                                   wallpaper, glass and its blur level, tint, app
+                                   grid, search, menus, dark glass, dark shell,
+                                   windows behind the glass); sensitive ←
+                                   shellstyle-enabled.
                                    Dock group: dock-follow-overview-theme;
                                    sensitive ← dock-enabled
   Top bar  > Epictetus Menu group:  panelmenu-* rows, logo file chooser

@@ -260,6 +260,16 @@ export async function run() {
         () => itemX('More…') > itemX('My Home') + 100,
         'quick links in a second column',
     );
+    const rule = menu.box.get_children()[0].get_children()[1].get_first_child();
+    const [ruleX] = rule.get_transformed_position();
+    assert(
+        rule.has_style_class_name('epictetus-column-separator') &&
+            ruleX > itemX('My Home') &&
+            ruleX < itemX('More…') &&
+            rule.child.width === 1 &&
+            rule.child.height > 100,
+        `a line between the columns (${rule.child.width}×${rule.child.height} at ${ruleX})`,
+    );
     menu.close(false);
 
     step('Places quick links: starred files');

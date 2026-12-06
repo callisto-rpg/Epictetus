@@ -21,6 +21,7 @@ import {
     ListSearchResult,
     ListSearchResults,
 } from 'resource:///org/gnome/shell/ui/search.js';
+import {WorkspaceBackground} from 'resource:///org/gnome/shell/ui/workspaceAnimation.js';
 
 const UUID = 'Epictetus@Callisto-RPG';
 
@@ -682,6 +683,33 @@ export async function run() {
     await hideOverview();
     settings.set_boolean('shellstyle-blur', true);
     settings.set_boolean('shellstyle-glass-workspaces', true);
+
+    step('lock wallpaper: one fixed wallpaper under the sliding workspaces');
+    // Starts a workspace switch, reads its wallpapers and ends it.
+    const switchWallpapers = () => {
+        const animation = Main.wm._workspaceAnimation;
+        animation._prepareWorkspaceSwitch([0]);
+        const [group] = animation._switchData.monitors;
+        const result = {
+            fixed: group.get_first_child() instanceof WorkspaceBackground,
+            sliding: group._workspaceGroups.some(g => g._background),
+        };
+        animation._finishWorkspaceSwitch(animation._switchData);
+        return result;
+    };
+    let wallpapers = switchWallpapers();
+    assert(wallpapers.fixed && !wallpapers.sliding, 'on by default: wallpaper locked');
+    settings.set_boolean('shellstyle-lock-wallpaper', false);
+    wallpapers = switchWallpapers();
+    assert(!wallpapers.fixed && wallpapers.sliding, 'off: the wallpaper slides');
+    settings.reset('shellstyle-lock-wallpaper');
+    assert(switchWallpapers().fixed, 'on again: locked');
+    settings.set_boolean('shellstyle-enabled', false);
+    wallpapers = switchWallpapers();
+    assert(!wallpapers.fixed && wallpapers.sliding, 'feature off: the wallpaper slides');
+    settings.set_boolean('shellstyle-enabled', true);
+    await Scripting.sleep(200);
+    assert(switchWallpapers().fixed, 'feature on: locked');
 
     step('toggle the feature and the extension');
     for (let i = 0; i < 5; i++) {

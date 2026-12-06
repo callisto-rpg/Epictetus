@@ -56,6 +56,13 @@ export function buildThemePage(settings) {
     const glassGroup = styleGroup(_('Glass'));
     glassGroup.add(
         switchRow(
+            'shellstyle-lock-wallpaper',
+            _('Lock Wallpaper'),
+            _('The wallpaper stays in place while switching workspaces.'),
+        ),
+    );
+    glassGroup.add(
+        switchRow(
             glass,
             _('Glass Workspaces'),
             _('Workspaces are frosted glass panels over the wallpaper.'),
