@@ -253,7 +253,7 @@ export default class TopBarFeature extends Feature {
     _syncMenuHover() {
         const hover = this.settings.get_boolean('topbar-hover-menus');
         if (hover && !this._menuHover) {
-            this._menuHover = new MenuHover();
+            this._menuHover = new MenuHover(this.settings);
         } else if (!hover && this._menuHover) {
             this._menuHover.destroy();
             this._menuHover = null;
