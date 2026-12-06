@@ -27,6 +27,41 @@ function switchRow(settings, key, title, subtitle = '') {
 }
 
 /**
+ * A combo row choosing an installed app, stored as its desktop file ID.
+ *
+ * @param {Gio.Settings} settings
+ * @param {string} key
+ * @param {string} title
+ * @returns {Adw.ComboRow}
+ */
+function appRow(settings, key, title) {
+    const apps = Gio.AppInfo.get_all()
+        .filter(app => app.should_show() && app.get_id())
+        .sort((a, b) => a.get_display_name().localeCompare(b.get_display_name()));
+    const ids = ['', ...apps.map(app => app.get_id())];
+    const row = new Adw.ComboRow({
+        title,
+        enable_search: true,
+        expression: new Gtk.PropertyExpression(Gtk.StringObject, null, 'string'),
+        model: Gtk.StringList.new([
+            _('None'),
+            ...apps.map(app => app.get_display_name()),
+        ]),
+    });
+    const load = () => {
+        row.selected = Math.max(0, ids.indexOf(settings.get_string(key)));
+    };
+    load();
+    const id = settings.connect(`changed::${key}`, load);
+    row.connect('notify::selected', () => {
+        const value = ids[row.selected] ?? '';
+        if (value !== settings.get_string(key)) settings.set_string(key, value);
+    });
+    row.connect('destroy', () => settings.disconnect(id));
+    return row;
+}
+
+/**
  * @param {Gio.Settings} settings
  * @param {string} key
  * @param {object} params
@@ -164,6 +199,28 @@ export function buildTopBarPage(settings) {
             _('Panel menus, including those of other extensions, open when hovered.'),
         ),
     );
+    const clockRow = choiceRow(
+        settings,
+        'topbar-clock-click',
+        _('Clicking the Clock'),
+        _('The calendar already opens on hover.'),
+        [
+            ['nothing', _('Nothing')],
+            ['overview', _('Overview')],
+            ['calendar', _('Open Calendar')],
+            ['app', _('Open an App')],
+        ],
+    );
+    bindEnabled(clockRow, 'topbar-hover-menus');
+    buttonsGroup.add(clockRow);
+    const clockAppRow = appRow(settings, 'topbar-clock-app', _('App'));
+    bindEnabled(clockAppRow, 'topbar-hover-menus');
+    const syncAppRow = () =>
+        (clockAppRow.visible = settings.get_string('topbar-clock-click') === 'app');
+    const clockId = settings.connect('changed::topbar-clock-click', syncAppRow);
+    clockAppRow.connect('destroy', () => settings.disconnect(clockId));
+    syncAppRow();
+    buttonsGroup.add(clockAppRow);
     buttonsGroup.add(
         switchRow(
             settings,
