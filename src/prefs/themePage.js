@@ -63,6 +63,16 @@ export function buildThemePage(settings) {
     );
     glassGroup.add(
         switchRow(
+            'shellstyle-parallax',
+            _('Parallax'),
+            _(
+                'The wallpaper pans slightly when switching workspaces and app grid pages.',
+            ),
+            'shellstyle-lock-wallpaper',
+        ),
+    );
+    glassGroup.add(
+        switchRow(
             glass,
             _('Glass Workspaces'),
             _('Workspaces are frosted glass panels over the wallpaper.'),
