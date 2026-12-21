@@ -586,6 +586,58 @@ export async function run() {
     await waitFor(() => Main.panel.height === themeHeight, 'reset: theme height');
     assert(fontSize() === themeFontSize, 'reset: theme font');
 
+    step('clicking the clock runs topbar-clock-click');
+    settings.set_boolean('topbar-autohide', false);
+    await waitFor(shown, 'panel shown');
+    const clock = Main.panel.statusArea.dateMenu;
+    const clockPtr = pointer();
+    const clickClock = async () => {
+        const [cx, cy] = clock.get_transformed_position();
+        const [w, h] = clock.get_transformed_size();
+        clockPtr.notify_absolute_motion(now(), cx + w / 2, cy + h / 2);
+        clockPtr.notify_button(
+            now(),
+            Clutter.BUTTON_PRIMARY,
+            Clutter.ButtonState.PRESSED,
+        );
+        await Scripting.sleep(50);
+        clockPtr.notify_button(
+            now(),
+            Clutter.BUTTON_PRIMARY,
+            Clutter.ButtonState.RELEASED,
+        );
+        await Scripting.sleep(300);
+    };
+    const away = () => clockPtr.notify_absolute_motion(now(), 640, 600);
+    settings.set_boolean('topbar-hover-menus', false);
+    await clickClock();
+    settings.set_boolean('topbar-hover-menus', true);
+    await clickClock();
+    assert(clock.menu.isOpen, 'calendar: open after click and hover');
+    await clickClock();
+    assert(clock.menu.isOpen, 'calendar: a second click keeps it open');
+    clock.menu.close();
+    away();
+    settings.set_string('topbar-clock-click', 'overview');
+    await clickClock();
+    await waitFor(() => Main.overview.visible, 'overview: shown');
+    assert(!clock.menu.isOpen, 'overview: calendar closed');
+    away();
+    Main.overview.hide();
+    await waitFor(
+        () => !Main.overview.visible && !Main.overview.animationInProgress,
+        'overview hidden',
+    );
+    settings.set_boolean('topbar-hover-menus', false);
+    settings.set_string('topbar-clock-click', 'nothing');
+    await clickClock();
+    assert(clock.menu.isOpen, 'hover off: the shell click opens the calendar');
+    clock.menu.close();
+    away();
+    settings.reset('topbar-hover-menus');
+    settings.reset('topbar-clock-click');
+    settings.reset('topbar-autohide');
+
     settings.set_boolean('topbar-enabled', false);
     await waitFor(shown, 'final: feature off');
     await assertDesktopRestored('final');

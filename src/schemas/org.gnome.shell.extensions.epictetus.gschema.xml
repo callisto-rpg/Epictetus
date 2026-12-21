@@ -65,6 +65,22 @@
       <summary>Open panel menus on hover</summary>
       <description>The shell's menus and those added by extensions open when their button is hovered.</description>
     </key>
+    <key name="topbar-clock-click" type="s">
+      <choices>
+        <choice value="nothing"/>
+        <choice value="overview"/>
+        <choice value="calendar"/>
+        <choice value="app"/>
+      </choices>
+      <default>'calendar'</default>
+      <summary>Clicking the clock</summary>
+      <description>What a click on the time and date does while menus open on hover: nothing, toggle the overview, open the calendar, or open topbar-clock-app.</description>
+    </key>
+    <key name="topbar-clock-app" type="s">
+      <default>''</default>
+      <summary>App opened by clicking the clock</summary>
+      <description>Desktop file ID of the app, used when topbar-clock-click is app.</description>
+    </key>
     <key name="topbar-height" type="i">
       <range min="100" max="250"/>
       <default>100</default>
